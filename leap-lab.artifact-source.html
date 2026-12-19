@@ -217,6 +217,7 @@ footer{margin-top:22px;color:var(--muted);font-size:12px;max-width:90ch}
 
 
 <div class="stack" id="leapTab">
+<section class="panel" aria-label="Shortlist LEAP candidates"><div class="btnrow" style="align-items:center"><button type="button" class="primary" id="lslOpen">Shortlist LEAP candidates</button><span class="hint" style="margin:0;flex:1;min-width:200px">Finds stocks above their 200-day average that have pulled back, then picks a LEAP call within your budget.</span></div></section>
 <section class="panel pick" aria-label="LEAP and strikes">
   <fieldset>
     <legend>LEAP length</legend>
@@ -311,6 +312,7 @@ footer{margin-top:22px;color:var(--muted);font-size:12px;max-width:90ch}
 <main class="main" id="ccMain" aria-live="off"></main>
 </div>
 
+<div class="slov" id="lslOv" hidden><div class="sldlg" role="dialog" aria-modal="true" aria-labelledby="lslTitle"><div class="slhead"><b id="lslTitle">Shortlist LEAP candidates</b><button type="button" id="lslClose" aria-label="Close">×</button></div><div id="lslBody"></div></div></div>
 <div class="slov" id="slOv" hidden><div class="sldlg" role="dialog" aria-modal="true" aria-labelledby="slTitle"><div class="slhead"><b id="slTitle">Shortlist put candidates</b><button type="button" id="slClose" aria-label="Close">×</button></div><div id="slBody"></div></div></div>
 <div class="stack" id="putTab" hidden>
 <section class="panel" aria-label="Shortlist put candidates"><div class="btnrow" style="align-items:center"><button type="button" class="primary" id="slOpen">Shortlist put candidates</button><span class="hint" style="margin:0;flex:1;min-width:200px" id="slHint">Finds stocks sitting between the lower and middle Bollinger band, then checks their puts.</span></div></section>
@@ -448,6 +450,7 @@ let S=DEF();
 try{const raw=localStorage.getItem(KEY);if(raw){const o=JSON.parse(raw);if(o&&o.strikes&&o.strikes.length===3)S=Object.assign(DEF(),o)}}catch(e){}
 try{const tk=localStorage.getItem(KEY+"-ticker");if(tk)S.ticker=tk}catch(e){}
 S.put=Object.assign({tickers:[S.ticker||"CRWD"],days:30,maxAssign:20,hideThin:false,sort:{col:"ann",dir:-1},open:null,picks:{}},S.put||{});try{const wl=JSON.parse(localStorage.getItem(KEY+"-watch")||"null");if(Array.isArray(wl)&&wl.length)S.put.tickers=wl}catch(e){}
+S.lsl=Object.assign({months:12,dLo:0.6,dHi:0.8,maxCost:3500,lo:0,hi:50,trend:true,qual:false,minVol:50,cap:40,extra:""},S.lsl||{});
 S.sl=Object.assign({maxPrice:250,minRet:1.5,lo:15,hi:35,extra:"",minVol:50},S.sl||{});
 if(S.sl.v!==2){S.sl.v=2;S.sl.maxPrice=250}   // one-time: the default stock price limit moved from $100 to $250
 S.favs=S.favs&&!Array.isArray(S.favs)?S.favs:{leap:[S.ticker||"CRWD"],cc:[S.ticker||"CRWD"]};try{const fv=JSON.parse(localStorage.getItem(KEY+"-favs")||"null");if(fv&&Array.isArray(fv.leap)&&Array.isArray(fv.cc))S.favs=fv}catch(e){}
@@ -896,7 +899,7 @@ function render(){
 /* ---------- live refresh through the viewer's Alpha Vantage connector ---------- */
 let mcp=null;
 claude.use("mcp").then(m=>{mcp=m}).catch(()=>{});
-function setStatus(msg,kind){const s=$("status");s.textContent=msg;s.className="status"+(kind?" "+kind:"");const w=$("slLive");if(w)w.textContent=msg}
+function setStatus(msg,kind){const s=$("status");s.textContent=msg;s.className="status"+(kind?" "+kind:"");const w=$("slLive");if(w)w.textContent=msg;const w2=$("lslLive");if(w2)w2.textContent=msg}
 function payloadOf(res){let p=res&&res.payload;if(typeof p==="string"){try{p=JSON.parse(p)}catch(e){}}
   if(p==null&&res&&res.content&&res.content[0]&&res.content[0].text){try{p=JSON.parse(res.content[0].text)}catch(e){}}return p}
 function errMsg(e){
@@ -1142,7 +1145,8 @@ async function refresh(force){force=force===true;
       :` Fresh from Alpha Vantage at ${new Date(stamp).toLocaleTimeString([], {hour:"numeric",minute:"2-digit"})}, ${avTotal-used0} call${avTotal-used0===1?"":"s"}.`),(found&&ccOk)?"ok":"err");
   }catch(e){setStatus(errMsg(e),"err")}
   finally{$("refresh").disabled=false;refreshing=false;schedule();
-    if(refreshAgain){refreshAgain=false;if(S.ticker&&S.ticker!==dataTicker())setTimeout(()=>refresh(),0)}}   // a symbol picked while this one loaded
+    if(refreshAgain){refreshAgain=false;if(S.ticker&&S.ticker!==dataTicker())setTimeout(()=>refresh(),0)}
+    else if(lslPend&&lslPend.sym===S.ticker&&S.ticker===dataTicker())setTimeout(lslApply,0)}   // opened from the LEAP shortlist: switch to its expiry and strike   // a symbol picked while this one loaded
 }
 let refreshing=false,refreshAgain=false;
 
@@ -2294,7 +2298,10 @@ function slBand(ts){ // 20-day average +/- 2 standard deviations of closes; posi
   if(!(sd>0))return {skip:"no movement"};
   const last=rows[rows.length-1],lo=m-2*sd,hi=m+2*sd,s50=rows.length>=50?rows.slice(-50).reduce((a,r)=>a+r.c,0)/50:null;
   const vr=rows.slice(-20).filter(r=>r.v>0),dvol=vr.length?vr.reduce((a,r)=>a+r.c*r.v,0)/vr.length:null;   // average dollars traded a day, last 20 sessions
-  return {date:last.d,close:last.c,pos:(last.c-lo)/(hi-lo)*100,sma20:m,sma50:s50,dvol};
+  const lr=[];for(let i=1;i<rows.length;i++)lr.push(Math.log(rows[i].c/rows[i-1].c));
+  const lm=lr.reduce((a,b)=>a+b,0)/lr.length,rv=Math.sqrt(lr.reduce((a,b)=>a+(b-lm)*(b-lm),0)/(lr.length-1)*252);   // realized volatility, annualised, over the history fetched (about 100 sessions)
+  const pv=rows[rows.length-2];
+  return {date:last.d,close:last.c,pos:(last.c-lo)/(hi-lo)*100,sma20:m,sma50:s50,dvol,rv,prev:pv?{d:pv.d,c:pv.c}:null};
 }
 function slFreshPx(c){if(!c||!c.date||c.dvol===undefined)return false;const age=Date.now()-c.at;if(age>MAXAGE_MS)return false;return c.date>=nySession()||age<RECHECK_MS}
 const slPct=(a,b)=>fn((a/b-1)*100,0)+"%";
@@ -2462,6 +2469,231 @@ $("slClose").onclick=slClose;
 $("slOv").addEventListener("click",e=>{if(e.target===$("slOv"))slClose()});
 document.addEventListener("keydown",e=>{if(e.key==="Escape"&&!$("slOv").hidden)slClose()});
 setInterval(()=>{if(slRun.phase==="running"&&!$("slOv").hidden)slRender()},1000);
+
+/* ---------- shortlist LEAP candidates ----------
+   Step 1: one price history per stock (shared cache with the put shortlist); keep stocks inside the band zone
+   whose cheapest possible LEAP could fit the budget. Step 2: 200-day average from the company overview
+   (uptrend filter), then one LEAP chain per stock: best call with delta in range and cost within budget,
+   chosen by the lowest rise needed to break even at expiry. */
+const LSL_MIN_FRAC=0.07;   // a 0.60+ delta call a year out rarely costs under ~7% of the stock price
+const LSL_AUTH=["needs_reauth","server_not_connected","selection_required","not_in_manifest","consent_required","approval_required","blocked_by_policy"];
+let lslRun={phase:"setup"},lslSel=new Set(),lslPend=null;
+let lslLast=null;try{lslLast=JSON.parse(localStorage.getItem(KEY+"-lsl")||"null")}catch(e){}
+function lslUniverse(){const own=[].concat(S.favs.leap||[],S.favs.cc||[],S.put.tickers||[]),extra=symList(S.lsl.extra||"");return [...new Set(SL_UNIVERSE.concat(extra,own))]}
+function lslFreshPx(c){return slFreshPx(c)&&c.rv!==undefined&&c.prev!==undefined}
+function lslExpiries(d,m){ // third Fridays from m months out, nearest first; at least m months away (a week of leeway, as monthly expiries move around)
+  const min=Math.round(m*365/12)-7,out=[];for(let off=0;off<=7;off++){const e=targetExpiry(d,m,off);if(diffDays(d,e)>=min)out.push(e)}return out}
+const lslLen=m=>m===12?"1 year":m===24?"2 years":m+" months";
+async function lslPrice(sym,R){
+  let c;
+  try{
+    let dp=payloadOf(await call("TIME_SERIES_DAILY",{symbol:sym,outputsize:"compact",datatype:"json"}));
+    for(let t=0;t<2&&dp&&!dp["Time Series (Daily)"]&&(dp.Information||dp.Note);t++){
+      R.limitHits++;await avCountdown(61000,"Alpha Vantage sent a limit notice: "+String(dp.Information||dp.Note).slice(0,90)+".");
+      dp=payloadOf(await call("TIME_SERIES_DAILY",{symbol:sym,outputsize:"compact",datatype:"json"}))}
+    const ts=dp&&dp["Time Series (Daily)"];
+    if(dp&&!ts&&(dp.Information||dp.Note))throw {code:"tool_error",message:"Alpha Vantage keeps refusing: "+String(dp.Information||dp.Note).slice(0,160)};
+    c=ts?Object.assign({at:Date.now()},slBand(ts)):{at:Date.now(),skip:"no price data"};
+    slPx[sym]=Object.assign({},slPx[sym]||{},c);c=slPx[sym];
+  }catch(e){if(LSL_AUTH.includes(e&&e.code)||/keeps refusing/.test(e&&e.message||""))throw e;R.errs++;c={at:Date.now(),skip:"error"}}
+  return c;
+}
+async function lslOverview(sym){
+  let ov=slPx[sym]&&slPx[sym].ov;
+  if(ov&&ov.v===2&&Date.now()-ov.at<=MAXAGE_MS)return ov;
+  try{const op=payloadOf(await call("COMPANY_OVERVIEW",{symbol:sym})),nv=k=>{const x=parseFloat(op&&op[k]);return isFinite(x)?x:null};
+    ov={v:2,at:Date.now(),ma50:nv("50DayMovingAverage")||null,ma200:nv("200DayMovingAverage")||null,mcap:nv("MarketCapitalization"),pm:nv("ProfitMargin"),beta:nv("Beta"),name:(op&&typeof op.Name==="string"&&op.Name)||"",sector:(op&&typeof op.Sector==="string"&&op.Sector)||""}}
+  catch(e){if(LSL_AUTH.includes(e&&e.code))throw e;ov={v:2,at:Date.now(),ma50:null,ma200:null}}
+  slPx[sym]=Object.assign({},slPx[sym]||{},{ov});return ov;
+}
+function lslEval(rows,spot,d,exp,R){
+  const t=Math.max(1,diffDays(d,exp)),T=t/365;
+  const cands=mapCalls(rows.filter(c=>c.type==="call"),d,exp,"call",spot).filter(c=>c.bid>0&&c.ask>=c.bid).map(c=>{
+    const mid=(c.bid+c.ask)/2,dl=c.delta!=null?c.delta:bsDelta(spot,c.k,T,c.iv,(S.rate||0)/100),be=c.k+mid;
+    return {k:c.k,mid,bid:c.bid,ask:c.ask,oi:c.oi,vol:c.vol,iv:c.iv,d:dl,model:c.delta==null,cost:mid*100,be,rise:(be/spot-1)*100,tv:Math.max(0,mid-Math.max(0,spot-c.k))/mid*100,sp:(c.ask-c.bid)/mid*100};
+  }).filter(c=>c.d>=R.dLo-1e-9&&c.d<=R.dHi+1e-9);
+  const fit=cands.filter(c=>c.cost<=R.maxCost);
+  return {t,n:cands.length,best:fit.length?fit.reduce((a,b)=>b.rise<a.rise?b:a):null};
+}
+function lslFlags(o){
+  const f=[];
+  if(o.earn){if(diffDays(o.date,o.earn)<=30)f.push({t:"Earnings "+fdate(o.earn).replace(/, \d{4}$/,"")+" (within 30 days)",w:1})}
+  else f.push({t:"Earnings date not listed",w:0});
+  if(o.ma200!=null)f.push(o.close<o.ma200?{t:"Below 200-day avg ($"+fn(o.ma200,0)+")",w:1}:{t:fn(o.abv,0)+"% above 200-day avg",w:0,ok:1});
+  else f.push({t:"200-day avg unknown",w:0});
+  if(o.rv>0){const r=o.iv/o.rv;if(r>1.2)f.push({t:"IV rich ("+fn(o.iv*100,0)+"% vs "+fn(o.rv*100,0)+"% realized)",w:1});else if(r<0.9)f.push({t:"IV cheap vs realized",w:0,ok:1})}
+  if(o.oi<100)f.push({t:"Low open interest ("+o.oi+")",w:1});
+  if(o.sp>=5)f.push({t:"Wide spread ("+fn(o.sp,1)+"%)",w:1});
+  if(o.dvol>0){const dv=o.dvol>=1e9?"$"+fn(o.dvol/1e9,1)+"B":"$"+fn(o.dvol/1e6,0)+"M",lim=(+S.lsl.minVol||50)*1e6;
+    f.push(o.dvol<lim?{t:"Low trading volume ("+dv+" a day)",w:1}:{t:dv+" traded a day",w:0,ok:1})}
+  if(o.model)f.push({t:"Delta from model",w:0});
+  return f;
+}
+async function lslStart(){
+  if(lslRun.phase==="running")return;
+  if(slRun.phase==="running"){lslRun={phase:"error",note:"The put shortlist is still running. Start this one when it has finished."};lslRender();return}
+  if(!mcp)mcp=await claude.use("mcp").catch(()=>null);
+  if(!mcp){lslRun={phase:"error",note:"The shortlist needs the Alpha Vantage connection."};lslRender();return}
+  const L=S.lsl,uni=lslUniverse();greeksModel=false;
+  const R=lslRun={phase:"running",step:"A",months:+L.months,dLo:+L.dLo,dHi:+L.dHi,maxCost:+L.maxCost,lo:+L.lo,hi:+L.hi,trend:!!L.trend,qual:!!L.qual,minVol:+L.minVol,cap:Math.max(1,+L.cap||40),
+    total:uni.length,checked:0,skipped:0,pricey:0,zone:0,below:0,dropped:0,toCheck:0,trendChecked:0,optChecked:0,capped:0,noChain:0,noFit:0,found:0,errs:0,limitHits:0,calls0:avTotal,cancel:false,rows:[],cur:"",startedAt:Date.now()};
+  lslSel=new Set();lslRender();lslSyncBtn();
+  const zone=[];
+  try{
+    for(const sym of uni){   // step 1: prices
+      if(R.cancel)break;
+      R.cur=sym;avCtx=`LEAP shortlist, checking prices: ${sym} (${R.checked+1} of ${R.total}).`;lslRender();
+      let c=slPx[sym];if(!lslFreshPx(c))c=await lslPrice(sym,R);
+      R.checked++;
+      if(c.skip)R.skipped++;
+      else if(c.close*100*LSL_MIN_FRAC>R.maxCost)R.pricey++;
+      else if(c.pos>=R.lo&&c.pos<=R.hi){zone.push({sym,c});R.zone++}
+      if(R.checked%10===0)slPxSave();
+    }
+    slPxSave();
+    const newest=zone.reduce((m,z)=>z.c.date>m?z.c.date:m,"");
+    let live=zone.filter(z=>z.c.date>=addDays(newest,-5));R.skipped+=zone.length-live.length;R.zone=live.length;
+    if(R.qual){const lim=R.minVol*1e6,n0=live.length;live=live.filter(z=>!(z.c.dvol>0&&z.c.dvol<lim));R.dropped=n0-live.length}
+    const own=new Set([].concat(S.favs.leap||[],S.favs.cc||[],S.put.tickers||[]));
+    live.sort((a,b)=>(own.has(b.sym)-own.has(a.sym))||((b.c.dvol||0)-(a.c.dvol||0)));   // your own symbols first, then the most traded
+    R.toCheck=live.length;R.step="B";
+    for(let i=0;i<live.length;i++){   // step 2: trend, then the LEAP chain
+      if(R.cancel)break;
+      if(R.optChecked>=R.cap){R.capped=live.length-i;break}
+      const {sym,c}=live[i];R.idx=i;R.cur=sym;avCtx=`LEAP shortlist, checking ${sym} (${i+1} of ${live.length}).`;lslRender();
+      try{
+        const ov=await lslOverview(sym);R.trendChecked++;
+        if(R.trend&&ov.ma200!=null&&c.close<ov.ma200){R.below++;continue}
+        R.optChecked++;lslRender();
+        let got=null;
+        for(const [d,spot] of [[c.date,c.close],[c.prev&&c.prev.d,c.prev&&c.prev.c]]){
+          if(!d||!(spot>0))continue;
+          for(const exp of lslExpiries(d,R.months)){const rows=await fetchChain(sym,d,exp);if(rows.some(x=>x.type==="call")){got={d,spot,exp,rows};break}if(noOptDay.has(sym+"|"+d))break}
+          if(got)break;
+        }
+        if(!got){R.noChain++;continue}
+        const ev=lslEval(got.rows,got.spot,got.d,got.exp,R);
+        if(!ev.best){R.noFit++;continue}
+        let earn=null;
+        try{const er=payloadOf(await call("EARNINGS_CALENDAR",{symbol:sym,horizon:"3month"}));
+          const csv=typeof er==="string"?er:(er&&(er.result||er.data))||"";
+          const lines=String(csv).trim().split(/\r?\n/),hdr=(lines.shift()||"").split(","),ci=hdr.indexOf("reportDate");
+          earn=(ci<0?[]:lines.map(l=>l.split(",")[ci]).filter(x=>/^\d{4}-\d{2}-\d{2}$/.test(x)&&x>=got.d).sort())[0]||null;
+        }catch(e){if(LSL_AUTH.includes(e&&e.code))throw e}
+        const b=ev.best,o={sym,name:ov.name||"",close:got.spot,date:got.d,pos:c.pos,ma200:ov.ma200,abv:ov.ma200?(got.spot/ov.ma200-1)*100:null,exp:got.exp,t:ev.t,months:R.months,
+          k:b.k,d:b.d,model:b.model,mid:b.mid,cost:b.cost,be:b.be,rise:b.rise,tv:b.tv,iv:b.iv,rv:c.rv,oi:b.oi,vol:b.vol,sp:b.sp,earn,dvol:c.dvol};
+        o.flags=lslFlags(o);o.nwarn=o.flags.filter(f=>f.w).length;
+        R.rows.push(o);R.found=R.rows.length;
+      }catch(e){if(LSL_AUTH.includes(e&&e.code))throw e;R.errs++}
+      lslRender();
+    }
+    slPxSave();
+    R.rows.sort((a,b)=>a.nwarn-b.nwarn||a.rise-b.rise);   // fewest warnings first, then the smallest rise needed to break even
+    const have=new Set(S.favs.leap||[]);let nNew=0;
+    R.qualified=R.rows.filter(o=>!have.has(o.sym)).length;R.owned=R.rows.filter(o=>have.has(o.sym)).length;
+    R.rows=R.rows.filter(o=>have.has(o.sym)||++nNew<=15);
+    R.phase=R.cancel?"cancelled":"done";
+    lslLast={at:Date.now(),calls:avTotal-R.calls0,rows:R.rows};["months","dLo","dHi","maxCost","lo","hi","trend","qual","minVol","cap","total","checked","skipped","pricey","zone","below","dropped","optChecked","capped","noChain","noFit","qualified","owned"].forEach(k=>lslLast[k]=R[k]);
+    try{localStorage.setItem(KEY+"-lsl",JSON.stringify(lslLast))}catch(e){}
+  }catch(e){R.phase="error";R.note=errMsg(e)}
+  finally{avCtx="";slPxSave();lslRender();lslSyncBtn()}
+}
+function lslSyncBtn(){const b=$("lslOpen");if(!b)return;const R=lslRun;
+  b.textContent=R.phase==="running"?`LEAP shortlist running… ${R.step==="B"?"chains "+R.optChecked:R.checked+" of "+R.total}`:"Shortlist LEAP candidates"}
+function lslRowHtml(o,dis){
+  const kd=o.k%1?2:0;
+  return `<label class="slrow${dis?" dis":""}"><input type="checkbox" data-lsl="${esc(o.sym)}"${dis?" disabled":""}${lslSel.has(o.sym)?" checked":""}><div>
+    <span class="sym">${esc(o.sym)}</span> <span class="sub">${o.name?esc(o.name)+" · ":""}$${fn(o.close)} · band ${fn(o.pos,0)}%${o.abv!=null?" · "+(o.abv>=0?"+":"")+fn(o.abv,1)+"% vs 200-day":""}${dis?' · <b>In your LEAP list</b>':""}</span>
+    <div class="sub"><b>$${fn(o.k,kd)} call, ${fdate(o.exp)}</b> (${o.t} days) · delta ${fn(o.d,2)}${o.model?" (model)":""} · mid $${fn(o.mid)} · cost ${fm(o.cost)}</div>
+    <div class="sub">Break-even $${fn(o.be)} (+${fn(o.rise,1)}%) · time value ${fn(o.tv,0)}% · IV ${fn(o.iv*100,0)}%${o.rv>0?" vs "+fn(o.rv*100,0)+"% realized":""} · OI ${o.oi.toLocaleString("en-US")} · spread ${fn(o.sp,1)}% · earnings ${o.earn?fdate(o.earn):"not listed"}</div>
+    <div>${o.flags.map(f=>`<span class="slflag${f.w?" warn":f.ok?" ok":""}">${esc(f.t)}</span>`).join("")}</div>
+    <button type="button" data-lslopen="${esc(o.sym)}" style="margin-top:6px;min-height:34px;padding:4px 12px">Open on LEAP tab</button></div></label>`;
+}
+function lslRender(){
+  lslSyncBtn();
+  const el=$("lslBody");if(!el||$("lslOv").hidden)return;
+  const sup=t=>`<div class="hint">${t}</div>`,R=lslRun;
+  if(R.phase==="running"){
+    const pct=R.step==="A"?R.checked/R.total*60:60+(R.toCheck?Math.min(1,Math.max((R.idx||0)/R.toCheck,R.optChecked/R.cap))*40:40),el2=Math.round((Date.now()-R.startedAt)/1000);
+    if(!$("lslCancel")){
+      el.innerHTML=`<div style="font-weight:600" id="lslStep"></div>
+      <div class="slbar" role="progressbar" aria-valuemin="0" aria-valuemax="100" id="lslPb"><i id="lslFill"></i></div>
+      <div class="sub" style="font-size:13px" id="lslStats"></div>
+      <div class="status" id="lslLive" style="margin-top:10px" role="status" aria-live="polite">Working…</div>
+      ${sup("You can close this window; the search keeps running and the button shows its progress. If Alpha Vantage's 75-calls-a-minute limit is reached, it pauses with a countdown, then carries on.")}
+      <div class="slfoot"><button type="button" id="lslCancel">Stop</button><button type="button" id="lslHide">Close and keep running</button></div>`;
+      $("lslCancel").onclick=()=>{lslRun.cancel=true;$("lslCancel").disabled=true;$("lslCancel").textContent="Stopping…"};
+      $("lslHide").onclick=lslClose;
+    }
+    $("lslStep").textContent=R.step==="A"?`Step 1 of 2: checking prices (${R.checked} of ${R.total})`:`Step 2 of 2: checking trend and LEAP chains (${R.optChecked} of at most ${R.cap} chains)`;
+    $("lslFill").style.width=Math.min(100,pct).toFixed(0)+"%";$("lslPb").setAttribute("aria-valuenow",Math.round(Math.min(100,pct)));
+    $("lslStats").innerHTML=`Now: <b>${esc(R.cur)}</b> · ${R.pricey} too pricey for a $${R.maxCost.toLocaleString("en-US")} LEAP · ${R.zone} in the band zone · ${R.below} below the 200-day · ${R.found} with a LEAP that fits · ${avTotal-R.calls0} Alpha Vantage calls (${avLog.filter(t=>Date.now()-t<60000).length} in the last minute) · ${R.errs} errors · ${Math.floor(el2/60)}:${String(el2%60).padStart(2,"0")} elapsed`;
+    return;
+  }
+  if(R.phase==="done"||R.phase==="cancelled"||(R.phase==="setup"&&lslLast)){
+    const L=R.phase==="setup"?lslLast:{...lslLast,rows:R.rows},rows=L.rows,qual=L.qualified||0;
+    const inList=t=>(S.favs.leap||[]).includes(t),ageTxt=new Date(L.at).toLocaleString([], {month:"short",day:"numeric",hour:"numeric",minute:"2-digit"});
+    const nNew=rows.length-(L.owned||0);
+    const head=`<div style="font-weight:600">${R.phase==="cancelled"?"Stopped early. ":""}${qual>nNew?"Best "+nNew+" new stocks of "+qual+" that passed":qual+" new candidate"+(qual===1?"":"s")}${L.owned?" (plus "+L.owned+" already in your LEAP list)":""}</div>
+      ${sup(`Checked ${L.checked} of ${L.total} stocks: ${L.pricey} too pricey for the budget, ${L.zone} in the ${L.lo}–${L.hi}% band zone${L.dropped?", "+L.dropped+" dropped for low trading volume":""}${L.trend?", "+L.below+" below their 200-day average":""}, ${L.optChecked} LEAP chains checked${L.capped?" ("+L.capped+" more not checked: limit of "+L.cap+")":""}${L.noChain?", "+L.noChain+" with no chain found":""}${L.noFit?", "+L.noFit+" with no call at delta "+fn(L.dLo,2)+"–"+fn(L.dHi,2)+" under $"+(+L.maxCost).toLocaleString("en-US"):""}${L.skipped?", "+L.skipped+" skipped for missing or odd data":""}. LEAPs about ${lslLen(L.months)} or more out · ${L.calls} Alpha Vantage calls · ${ageTxt}. Best first: fewest warnings, then the smallest rise needed to break even at expiry. Realized volatility is over the last 100 trading days. End-of-day data; check live prices before trading. Not advice.`)}`;
+    const list=rows.length?rows.map(o=>lslRowHtml(o,inList(o.sym))).join(""):`<div class="empty" style="margin-top:8px">No stock passed. Try a higher budget, a wider band zone, a lower delta, or turn off the 200-day filter.</div>`;
+    el.innerHTML=head+list+`<div class="slfoot"><button type="button" class="primary" id="lslAdd" disabled>Add selected to LEAP list</button><button type="button" id="lslAgain">${R.phase==="setup"?"New search…":"Search again…"}</button><button type="button" id="lslHide">Close</button></div>`;
+    el.querySelectorAll("input[data-lsl]").forEach(c=>c.onchange=()=>{if(c.checked)lslSel.add(c.dataset.lsl);else lslSel.delete(c.dataset.lsl);lslAddBtn()});
+    el.querySelectorAll("[data-lslopen]").forEach(b=>b.onclick=e=>{e.preventDefault();e.stopPropagation();const o=rows.find(r=>r.sym===b.dataset.lslopen);if(o)lslOpenRow(o)});
+    $("lslAgain").onclick=()=>{lslRun={phase:"setup2"};lslRender()};$("lslHide").onclick=lslClose;
+    $("lslAdd").onclick=()=>{const add=[...lslSel].filter(t=>!(S.favs.leap||[]).includes(t));if(!add.length)return;
+      S.favs.leap=(S.favs.leap||[]).concat(add).slice(0,40);lslSel=new Set();favSave();save();favRender();lslRender();setStatus("Added "+add.join(", ")+" to your LEAP list.","ok")};
+    lslAddBtn();return;
+  }
+  // setup
+  const L=S.lsl,uni=lslUniverse(),est=Math.ceil(uni.length/AV_PER_MIN)+Math.ceil(L.cap*3/AV_PER_MIN)+1;
+  el.innerHTML=`${sup("Finds stocks in an uptrend (above their 200-day average) that have pulled back into the lower half of the Bollinger band (20-day average ± 2 standard deviations), then picks the LEAP call in your delta range and budget that needs the smallest rise to break even.")}
+    ${R.phase==="error"?`<div class="banner bad" style="margin:8px 0">${esc(R.note)}</div>`:""}
+    <div class="f" style="margin-top:10px">LEAP length (nearest listed expiry at least this far out)
+      <div class="chips" id="lslMonths" role="group" aria-label="LEAP length" style="margin-top:4px">${[12,18,24].map(m=>`<button type="button" data-lm="${m}" aria-pressed="${+L.months===m}">${lslLen(m)}</button>`).join("")}</div></div>
+    <div class="grid2" style="margin-top:10px">
+      <label class="f">Delta from<input type="number" id="lslDLo" inputmode="decimal" min="0.05" max="1" step="0.05" value="${L.dLo}"></label>
+      <label class="f">Delta to<input type="number" id="lslDHi" inputmode="decimal" min="0.05" max="1" step="0.05" value="${L.dHi}"></label>
+      <label class="f">Highest cost per contract ($)<input type="number" id="lslCost" inputmode="decimal" min="100" step="100" value="${L.maxCost}"></label>
+      <label class="f">Most LEAP chains to check<input type="number" id="lslCap" inputmode="numeric" min="1" max="200" step="5" value="${L.cap}"></label>
+      <label class="f">Band zone from (%)<input type="number" id="lslLo" inputmode="decimal" min="0" max="100" step="5" value="${L.lo}"></label>
+      <label class="f">Band zone to (%)<input type="number" id="lslHi" inputmode="decimal" min="0" max="100" step="5" value="${L.hi}"></label>
+    </div>
+    <label class="chk" style="margin-top:8px"><input type="checkbox" id="lslTrend"${L.trend?" checked":""}> Only stocks above their 200-day average</label>
+    <label class="f" style="margin-top:10px">Lowest trading volume ($ millions a day)<input type="number" id="lslVol" inputmode="decimal" min="0" step="10" value="${L.minVol}"></label>
+    <label class="chk" style="margin-top:6px"><input type="checkbox" id="lslQual"${L.qual?" checked":""}> Drop stocks that trade less than this (otherwise they are flagged and ranked lower)</label>
+    <label class="f" style="margin-top:10px">Extra symbols to include (optional)<input type="text" id="lslExtra" value="${esc(L.extra)}" placeholder="e.g. DAL, UAL" autocapitalize="characters" autocomplete="off" spellcheck="false"></label>
+    <div class="hint" id="lslEst">Will check about <span id="lslN">${uni.length}</span> liquid stocks (the built-in list, your extra symbols and every symbol in your three lists). Up to about ${est} minutes at ${AV_PER_MIN} Alpha Vantage calls a minute: one price call per stock (reused from the put shortlist when fresh), then about three calls for each stock whose LEAP chain is checked. Flags: open interest under 100, spread 5% or more, earnings within 30 days, IV more than 20% above realized volatility, low trading volume. End-of-day data. Needs a premium key.</div>
+    <div class="slfoot"><button type="button" class="primary" id="lslGo">Start search</button><button type="button" id="lslHide">Close</button></div>`;
+  const rd=()=>{const n=(id,d)=>{const v=parseFloat($(id).value);return isFinite(v)?v:d};
+    L.dLo=Math.min(1,Math.max(0,n("lslDLo",0.6)));L.dHi=Math.min(1,Math.max(L.dLo,n("lslDHi",0.8)));L.maxCost=Math.max(1,n("lslCost",3500));L.cap=Math.max(1,Math.round(n("lslCap",40)));
+    L.lo=Math.max(0,n("lslLo",0));L.hi=Math.min(100,n("lslHi",50));L.trend=$("lslTrend").checked;L.minVol=Math.max(0,n("lslVol",50));L.qual=$("lslQual").checked;L.extra=$("lslExtra").value;save()};
+  ["lslDLo","lslDHi","lslCost","lslCap","lslLo","lslHi","lslTrend","lslVol","lslQual","lslExtra"].forEach(i=>$(i).onchange=()=>{rd();const s=$("lslN");if(s)s.textContent=lslUniverse().length});   // no redraw: it would swallow the click on Start search
+  el.querySelectorAll("[data-lm]").forEach(b=>b.onclick=()=>{L.months=+b.dataset.lm;save();el.querySelectorAll("[data-lm]").forEach(x=>x.setAttribute("aria-pressed",String(x===b)))});
+  $("lslGo").onclick=()=>{rd();lslStart()};$("lslHide").onclick=lslClose;
+}
+function lslAddBtn(){const b=$("lslAdd");if(!b)return;b.disabled=!lslSel.size;b.textContent=lslSel.size?`Add ${lslSel.size} selected to LEAP list`:"Add selected to LEAP list"}
+function lslOpen(){$("lslOv").hidden=false;if(lslRun.phase==="setup2")lslRun.phase="setup";lslRender()}
+function lslClose(){$("lslOv").hidden=true}
+function lslOpenRow(o){ // open the stock on the LEAP tab with the shortlisted expiry and strike
+  lslPend={sym:o.sym,k:o.k,exp:o.exp};lslClose();
+  if(S.tab!=="leap")$("tabLeap").click();
+  if(o.sym===S.ticker&&o.sym===dataTicker()&&!refreshing)lslApply();
+  else{$("ticker").value=o.sym;$("ticker").dispatchEvent(new Event("change",{bubbles:true}));favRender()}
+  window.scrollTo({top:0,behavior:"smooth"});
+}
+async function lslApply(){
+  const p=lslPend;if(!p||p.sym!==S.ticker||p.sym!==dataTicker())return;lslPend=null;
+  if(S.expiry!==p.exp){$("expiry").value=p.exp;S.expiry=p.exp;S.expVerified="none";chain=[];S.months=Math.max(1,Math.round(totalDays()/30.44));syncInputs();$("expiry").dataset.manual="1";await leapRefetch()}
+  if(S.expiry!==p.exp)return;   // that chain could not be loaded; leapRefetch already said so
+  const ks=strikeList(),k=ks.length?ks.reduce((a,b)=>Math.abs(b-p.k)<Math.abs(a-p.k)?b:a):p.k;
+  setStrike(k);syncInputs();save();render();
+}
+$("lslOpen").onclick=lslOpen;
+$("lslClose").onclick=lslClose;
+$("lslOv").addEventListener("click",e=>{if(e.target===$("lslOv"))lslClose()});
+document.addEventListener("keydown",e=>{if(e.key==="Escape"&&!$("lslOv").hidden)lslClose()});
+setInterval(()=>{if(lslRun.phase==="running"&&!$("lslOv").hidden)lslRender()},1000);
 
 /* ---------- saved tickers for the LEAP and covered call tabs ---------- */
 function basisSave(){if(basisDb)basisDb.set({map:S.basis,shares:S.shares,strikes:S.ccK,updated:new Date().toISOString()}).catch(()=>{})}
