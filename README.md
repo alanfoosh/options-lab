@@ -1,3 +1,5 @@
+> **Moved.** Options Lab is now part of Holdings Hub (repo `alanfoosh/holdings-hub`, file `public/lab.html`, at /lab). This repo and its GitHub Pages version are no longer updated and will be retired.
+
 # Options Scenario Lab, hosted version
 
 `index.html` is the whole app (one file). Put it on any static host.
