@@ -193,7 +193,7 @@ const ready=(async()=>{if(!get(DEV)&&!get(ADM))return;try{const r=await api("/ap
   if(r.status===401){if(!get(ADM))del(DEV);return}
   if(r.status===403){pausedMsg=((await r.json())||{}).error||"Your access has been paused.";return}
   if(r.ok)me=await r.json()}catch(e){}
-  if(me&&me.name==="Owner")try{const h=await api("/api/lab/holdings");if(h.ok)hold=await h.json()}catch(e){}   // the owner's holdings (admin key only)
+  if(me)try{const h=await api("/api/lab/holdings");if(h.ok)hold=await h.json()}catch(e){}   // holdings in the portfolios this code sees (Holdings Hub)
 })();
 __MCP__
 const COL={favorites:"favs",putWatch:"put_watch",costBasis:"cost_basis"};

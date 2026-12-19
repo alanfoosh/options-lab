@@ -2813,8 +2813,8 @@ $("favList").addEventListener("click",e=>{
 $("exportCsv").onclick=exportCsv;
 claude.use("downloads").then(d=>{if(d)$("exportCsv").hidden=false}).catch(()=>{});
 
-/* ---------- your holdings (Holdings Hub /lab, owner only) ---------- */
-// Holdings Hub gives the owner's shares, average cost and open options as claude.use("holdings"); elsewhere it is null.
+/* ---------- your holdings (Holdings Hub /lab) ---------- */
+// Holdings Hub gives the shares, average cost and open options in the portfolios the code sees as claude.use("holdings"); elsewhere it is null.
 // Cost basis and shares come from it, LEAPs held become "bought" records, and each tab lists what is held.
 var HOLD=null;   // var: derived() can run before this line
 function holdApply(){
