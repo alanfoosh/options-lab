@@ -239,7 +239,7 @@ footer{margin-top:22px;color:var(--muted);font-size:12px;max-width:90ch}
 </section>
 
 
-<div class="stack" id="setTab" hidden><div id="setSlot"></div><p class="hint" id="setNote">Sign in with the Account box at the top of the page. Once you are signed in, it moves here.</p><p class="hint" id="appVer" style="margin:12px 2px 0">Options Scenario Lab, version 59 (built 2026-12-19)</p></div>
+<div class="stack" id="setTab" hidden><div id="setSlot"></div><p class="hint" id="setNote">Sign in with the Account box at the top of the page. Once you are signed in, it moves here.</p><p class="hint" id="appVer" style="margin:12px 2px 0">Options Scenario Lab, version 60 (built 2026-12-19)</p></div>
 <div class="stack" id="leapTab">
 <section class="panel" aria-label="Shortlist LEAP candidates"><div class="btnrow" style="align-items:center"><button type="button" class="primary" id="lslOpen">Shortlist LEAP candidates</button><span class="hint" style="margin:0;flex:1;min-width:200px">Finds stocks above their 200-day average that have pulled back, then picks a LEAP call within your budget.</span></div></section>
 <section class="panel pick" aria-label="LEAP and strikes">
@@ -959,7 +959,7 @@ function timeCharts(act){ // one chart: what the position is worth over time if 
   });
   spreadLabels(ends,13).forEach(o=>{g+=`<text x="${W-m.r+8}" y="${o.y+4}" style="fill:${colX(o.i)};font-weight:600">${fm(o.v)}</text>`});
   g+=`<text x="${m.l+iw/2}" y="${H-4}" text-anchor="middle">Date you sell</text>`;
-  g+=`<g class="hov" style="display:none"><line y1="${m.t}" y2="${H-m.b}" stroke="var(--ink)"/>${ex.map(o=>`<circle r="4.5" fill="${colX(o.i)}" stroke="var(--panel)" stroke-width="1.5"/>`).join("")}</g>`;
+  g+=`<g class="hov" style="display:none"><line y1="${m.t}" y2="${H-m.b}" stroke="var(--ink)"/>${ex.map(o=>`<circle r="4.5" fill="${colX(o.i)}" stroke="var(--panel)" stroke-width="1.5"/>`).join("")}${ex.map(o=>`<text class="hpl" style="fill:${colX(o.i)};font-weight:700;paint-order:stroke;stroke:var(--panel);stroke-width:4px"></text>`).join("")}<rect class="hdbg" height="18" rx="4" fill="var(--ink)"/><text class="hdate" y="${H-m.b+13}" text-anchor="middle" style="fill:var(--panel);font-weight:600"></text></g>`;
   const legend=ex.map(o=>`<span style="color:${colX(o.i)}"><i></i><span style="color:var(--muted)">Exit ${o.i+1}: stock at $${fn(o.x,0)} (${fp((o.x/spot-1)*100)})</span></span>`).join("")+
     `<span style="color:var(--zero)"><i></i><span style="color:var(--muted)">What you paid</span></span>`;
   const html=`<figure class="chart" data-kind="time" data-ci="0">
@@ -968,7 +968,7 @@ function timeCharts(act){ // one chart: what the position is worth over time if 
     <div class="legend">${legend}</div>
     <svg class="c" viewBox="0 0 ${W} ${H}" role="img" aria-label="Value of the $${r.strike} call over time at each exit price">${g}</svg>
     <div class="readout"></div></figure>`;
-  return [{html,ctx:{ex,series,sx,sy,t,n,m,cost,sh,r}}];
+  return [{html,ctx:{ex,series,sx,sy,t,n,m,cost,sh,r,W,H}}];
 }
 function timeReadout(ctx,d,el,svg){
   const {ex,series,sx,sy,t,cost,sh,r}=ctx;d=Math.max(0,Math.min(t,Math.round(d)));
@@ -978,6 +978,15 @@ function timeReadout(ctx,d,el,svg){
   const hov=svg.querySelector(".hov");hov.style.display="";
   const line=hov.querySelector("line");line.setAttribute("x1",sx(d));line.setAttribute("x2",sx(d));
   hov.querySelectorAll("circle").forEach((c,k)=>{c.setAttribute("cx",sx(d));c.setAttribute("cy",sy(series[k][d]))});
+  // profit/loss next to each exit's dot, on the side with more room; labels kept apart
+  const right=sx(d)<ctx.m.l+(ctx.W-ctx.m.l-ctx.m.r)*0.6,items=ex.map((o,k)=>({y:sy(series[k][d])+4,k}));
+  spreadLabels(items,15);
+  hov.querySelectorAll(".hpl").forEach((tx,k)=>{const pl=series[k][d]-cost;tx.textContent=fs(pl)+" ("+fp((series[k][d]/cost-1)*100)+")";
+    tx.setAttribute("x",sx(d)+(right?9:-9));tx.setAttribute("y",items[k].y);tx.setAttribute("text-anchor",right?"start":"end")});
+  // date tag under the moving line
+  const dt=hov.querySelector(".hdate"),bg=hov.querySelector(".hdbg"),lab=fdate(addDays(S.dataDate,d)),w=lab.length*7+12;
+  const cx=Math.max(ctx.m.l+w/2,Math.min(ctx.W-ctx.m.r-w/2,sx(d)));
+  dt.textContent=lab;dt.setAttribute("x",cx);bg.setAttribute("x",cx-w/2);bg.setAttribute("y",ctx.H-ctx.m.b+1);bg.setAttribute("width",w);
 }
 
 /* ---------- render ---------- */
