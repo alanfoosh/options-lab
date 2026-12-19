@@ -98,12 +98,12 @@ footer{margin-top:22px;color:var(--muted);font-size:12px;max-width:90ch}
 .readout caption{white-space:normal;display:block;caption-side:top}
 .stack{display:flex;flex-direction:column;gap:16px;min-width:0}
 .panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px;min-width:0}
-.topgrid{display:grid;grid-template-columns:minmax(120px,1fr) minmax(140px,1fr) minmax(160px,1fr) auto;gap:10px;align-items:end}
+.topgrid{display:grid;grid-template-columns:minmax(110px,1fr) minmax(160px,2fr) auto;gap:10px;align-items:end}
 .topgrid button{white-space:nowrap}
 .pick{display:grid;grid-template-columns:minmax(260px,1fr) minmax(0,2fr);gap:24px;align-items:start}
 .xrow{display:grid;grid-template-columns:52px 1fr 92px;gap:10px;align-items:center;margin:2px 0}
 .xrow .xl{font-weight:600;font-size:14px}
-#leapSlX .xrow{grid-template-columns:58px 1fr 92px}@media (max-width:520px){#leapSlX .xrow{grid-template-columns:52px 1fr 76px}}
+#leapSlX .xrow{grid-template-columns:84px 1fr 92px}@media (max-width:520px){#leapSlX .xrow{grid-template-columns:78px 1fr 72px}}
 .xrow input[type=number]{min-width:0}
 .trk{position:relative;min-width:0}.trk input[type=range]{width:100%;margin:0;display:block}
 .trk.off input[type=range]{opacity:.4}
@@ -203,25 +203,25 @@ footer{margin-top:22px;color:var(--muted);font-size:12px;max-width:90ch}
 <section class="panel" aria-label="Stock">
   <div class="topgrid" id="stockGrid">
     <label class="f">Symbol<input type="text" id="ticker" readonly tabindex="-1" style="background:transparent;border-color:transparent;font-weight:700;padding-left:2px" aria-describedby="favRow"></label>
-    <label class="f">Starting stock price ($)<input type="number" id="spot" inputmode="decimal" step="0.01" min="0"></label>
-    <label class="f">Data date<input type="date" id="dataDate"></label>
-    <button type="button" class="primary" id="refresh">Refresh end-of-day data</button>
+    <div class="f" style="align-self:center"><span class="hint" style="margin:0;display:block">Last close</span><b id="pxLine" style="font-family:var(--font-num);font-size:15px"></b><span hidden><input type="number" id="spot" inputmode="decimal" step="0.01" min="0"><input type="date" id="dataDate"></span></div>
+    <div class="btnrow" style="flex-wrap:nowrap"><button type="button" class="primary" id="refresh">Refresh</button><button type="button" id="lslOpen">Shortlist LEAPs</button></div>
   </div>
   <div id="favRow" style="margin-top:10px">
     <div class="wl fav" id="favList" role="group" aria-label="Saved tickers"></div>
     <div class="btnrow" style="margin-top:8px;flex-wrap:nowrap"><input type="text" id="favAddIn" placeholder="Add symbols, e.g. AAPL, MSFT" autocapitalize="characters" autocomplete="off" spellcheck="false" style="flex:1;min-width:0" aria-label="Symbols to add to this list"><button type="button" id="favAddBtn">Add</button></div>
   </div>
   <div class="status" id="status" style="margin-top:10px" role="status" aria-live="polite"></div>
-  <p class="hint" id="apiInfo" style="margin:6px 0 0"></p>
+  <p class="hint" id="apiInfo" style="margin:6px 0 0" hidden></p>
   <p class="hint" id="stockHint"><b>Starting stock price</b> is the price every scenario starts from (the stock's price on the data date, not what you paid). It refills on each Refresh; type over it for a what-if, and chain quotes then become model estimates. What you paid for shares is the Cost basis on the Covered calls tab. Price and data date fill in from the latest close. Switching tickers reuses a saved copy until a newer close can exist (re-checking every 30 minutes while Alpha Vantage catches up). Refresh always fetches fresh. You can type over the numbers.</p>
 </section>
 
 
 <div class="stack" id="leapTab">
-<section class="panel" aria-label="Shortlist LEAP candidates"><div class="btnrow" style="align-items:center"><button type="button" class="primary" id="lslOpen">Shortlist LEAP candidates</button><span class="hint" style="margin:0;flex:1;min-width:200px">Finds stocks above their 200-day average that have pulled back, then picks a LEAP call within your budget.</span></div></section>
-<section class="panel pick" aria-label="LEAP and strikes">
-  <fieldset>
-    <legend>LEAP length</legend>
+
+
+<div id="leapTiles"></div>
+<section class="panel" id="leapSlK" aria-label="Expiry and strike">
+  <div>
     <div class="grid2">
       <label class="f">Length
         <select id="months">
@@ -230,23 +230,18 @@ footer{margin-top:22px;color:var(--muted);font-size:12px;max-width:90ch}
         </select></label>
       <label class="f">Expiry date<input type="date" id="expiry"></label>
     </div>
-    <p class="hint" id="expNote"></p>
-  </fieldset>
+    <p class="hint" id="expNote" style="margin:4px 0 10px"></p>
+  </div>
   <fieldset hidden>
     <legend>Strikes</legend>
     <div id="strikes"></div>
     <p class="hint">Mid price and implied volatility fill in from the chain when the strike is listed. Otherwise the page estimates them from the model. Edit either one by hand at any time.</p>
   </fieldset>
-</section>
-
-
-<div id="leapTiles"></div>
-<section class="panel" id="leapSlK" aria-label="Strike">
   <div class="xrow"><label class="xl" for="ks0">Strike</label><div class="trk"><input type="range" id="ks0" min="0" step="1" aria-label="Strike 1 slider"><div class="ticks" id="kt0" aria-hidden="true"></div></div><input type="number" id="kN" inputmode="decimal" step="any" aria-label="Strike 1 in dollars"></div>
   <div class="tkey" id="kKey"></div>
   <div style="margin-top:10px;border-top:1px solid var(--line);padding-top:10px">
     <label class="chk"><input type="checkbox" id="bOn"> I bought this option: use my price instead of today's market price</label>
-    <div class="grid2" id="bRow" style="margin-top:8px;grid-template-columns:repeat(3,minmax(0,1fr))">
+    <div class="grid2" id="bRow" style="margin-top:8px;grid-template-columns:repeat(auto-fit,minmax(130px,1fr))">
       <label class="f">Price I paid ($ per share)<input type="number" id="bPx" inputmode="decimal" step="0.01" min="0"></label>
       <label class="f">Strike ($)<input type="number" id="bK" inputmode="decimal" step="any" min="0"></label>
       <label class="f">Expiry<input type="date" id="bExp"></label>
@@ -254,20 +249,20 @@ footer{margin-top:22px;color:var(--muted);font-size:12px;max-width:90ch}
     <p class="hint" id="bNote" style="margin:6px 0 0"></p>
   </div>
 </section>
-<div id="leapPx"></div>
-<div class="seg" role="group" aria-label="Chart view">
+<div class="seg" role="group" aria-label="Chart view" hidden>
   <button type="button" id="vPayoff" aria-pressed="true">Profit/loss by price</button>
   <button type="button" id="vTime" aria-pressed="false">Return over time</button>
 </div>
 <section class="panel" id="leapSlX" aria-label="Exit prices">
-  <div class="xrow"><label class="xl" for="xs0">Exit 1</label><div class="trk" id="xw0"><input type="range" id="xs0" step="1" aria-label="Exit 1 price slider"><div class="ticks" id="xt0" aria-hidden="true"></div></div><input type="number" id="x0" inputmode="decimal" step="1" min="1" aria-label="Exit 1 price in dollars"></div>
-  <div class="xrow"><label class="xl" for="xs1">Exit 2</label><div class="trk" id="xw1"><input type="range" id="xs1" step="1" aria-label="Exit 2 price slider"><div class="ticks" id="xt1" aria-hidden="true"></div></div><input type="number" id="x1" inputmode="decimal" step="1" min="1" aria-label="Exit 2 price in dollars"></div>
-  <div class="xrow"><label class="xl" for="xs2">Exit 3</label><div class="trk" id="xw2"><input type="range" id="xs2" step="1" aria-label="Exit 3 price slider"><div class="ticks" id="xt2" aria-hidden="true"></div></div><input type="number" id="x2" inputmode="decimal" step="1" min="1" aria-label="Exit 3 price in dollars"></div>
-  <div style="display:flex;flex-wrap:wrap;gap:4px 16px;margin-top:6px"><span class="hint" style="margin:0">Show:</span><label class="chk"><input type="checkbox" id="xo0"> Exit 1</label><label class="chk"><input type="checkbox" id="xo1"> Exit 2</label><label class="chk"><input type="checkbox" id="xo2"> Exit 3</label></div>
+  <div class="xrow"><label class="xl" style="display:flex;align-items:center;gap:6px;color:var(--k0)"><input type="checkbox" id="xo0" aria-label="Show exit 1">Exit 1</label><div class="trk" id="xw0"><input type="range" id="xs0" step="1" aria-label="Exit 1 price slider"><div class="ticks" id="xt0" aria-hidden="true"></div></div><input type="number" id="x0" inputmode="decimal" step="1" min="1" aria-label="Exit 1 price in dollars"></div>
+  <div class="xrow"><label class="xl" style="display:flex;align-items:center;gap:6px;color:var(--k2)"><input type="checkbox" id="xo1" aria-label="Show exit 2">Exit 2</label><div class="trk" id="xw1"><input type="range" id="xs1" step="1" aria-label="Exit 2 price slider"><div class="ticks" id="xt1" aria-hidden="true"></div></div><input type="number" id="x1" inputmode="decimal" step="1" min="1" aria-label="Exit 2 price in dollars"></div>
+  <div class="xrow"><label class="xl" style="display:flex;align-items:center;gap:6px;color:var(--k1)"><input type="checkbox" id="xo2" aria-label="Show exit 3">Exit 3</label><div class="trk" id="xw2"><input type="range" id="xs2" step="1" aria-label="Exit 3 price slider"><div class="ticks" id="xt2" aria-hidden="true"></div></div><input type="number" id="x2" inputmode="decimal" step="1" min="1" aria-label="Exit 3 price in dollars"></div>
+  
   <div class="tkey" id="xKey"></div>
-  <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;margin-top:8px"><button type="button" id="xReset">Reset to defaults</button><span class="hint" style="margin:0">Strike starts at the money. Exit 1 starts at the price where that strike breaks even (0% return) at the midpoint date, and follows the strike until you move it. Exits 2 and 3 start at today's upper and lower Bollinger bands (20-day average ± 2 standard deviations).</span></div>
+  <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;margin-top:8px"><button type="button" id="xReset">Reset to defaults</button><span class="hint" style="margin:0">Untick an exit to hide it.</span></div>
 </section>
 <main class="main" id="main" aria-live="off"></main>
+<div id="leapPx"></div>
 </div>
 
 <div class="stack" id="ccTab" hidden>
@@ -357,8 +352,8 @@ footer{margin-top:22px;color:var(--muted);font-size:12px;max-width:90ch}
   <div id="srBody" style="margin-top:8px"></div>
 </section>
 
-<section class="panel" aria-label="More settings">
-  <div class="more">
+<section class="panel" aria-label="More settings"><details><summary style="cursor:pointer;font-weight:600">More settings</summary>
+  <div class="more" style="margin-top:12px">
     <fieldset>
       <legend>Position and model</legend>
       <div class="grid2">
@@ -390,11 +385,11 @@ footer{margin-top:22px;color:var(--muted);font-size:12px;max-width:90ch}
     <button type="button" id="exportCsv" hidden>Export numbers (CSV)</button>
     <button type="button" id="reset">Reset this tab to defaults</button>
   </div>
-</section>
+</details></section>
 </div>
 
 <footer>
-  Model estimates from Black-Scholes, using each strike's implied volatility from the end-of-day chain (plus any shift you set) and the risk-free rate above (default 0%). Real prices will differ, especially around earnings and in fast markets. End-of-day data only, never live quotes. Educational, not personal financial advice.
+  Black-Scholes estimates from end-of-day Alpha Vantage data, with each option's implied volatility and a 3.8875% rate (change both under More settings). Check live prices before trading. Educational, not financial advice.
 </footer>
 </div>
 
@@ -464,6 +459,7 @@ try{const tk=localStorage.getItem(KEY+"-ticker");if(tk)S.ticker=tk}catch(e){}
 S.put=Object.assign({tickers:[S.ticker||"CRWD"],days:30,maxAssign:20,hideThin:false,sort:{col:"ann",dir:-1},open:null,picks:{}},S.put||{});try{const wl=JSON.parse(localStorage.getItem(KEY+"-watch")||"null");if(Array.isArray(wl)&&wl.length)S.put.tickers=wl}catch(e){}
 S.bought=S.bought||{};   // per ticker: {on,px,k,exp}, the LEAP you actually bought
 if(!S.rateSrc){S.rateSrc="auto";S.rate=3.8875}   // v56: default rate 3.8875% (was 0%) unless typed
+S.view="time";   // v64: the profit/loss-by-price chart is gone (Alan)
 S.lsl=Object.assign({months:12,dLo:0.6,dHi:0.8,maxCost:3500,lo:0,hi:50,trend:true,qual:false,minVol:50,cap:40,extra:""},S.lsl||{});
 S.sl=Object.assign({maxPrice:250,minRet:1.5,lo:15,hi:35,extra:"",minVol:50},S.sl||{});
 if(S.sl.v!==2){S.sl.v=2;S.sl.maxPrice=250}   // one-time: the default stock price limit moved from $100 to $250
@@ -538,7 +534,7 @@ function exitSliders(){
   const kIdx=x=>{if(x<=ks[0])return 0;for(let i=1;i<ks.length;i++)if(x<=ks[i])return i-1+(x-ks[i-1])/(ks[i]-ks[i-1]);return ks.length-1};
   $("kt0").innerHTML=ks.length>1?tickHtml(0,ks.length-1,[{k:"today",p:kIdx(p)}]).replace(/title="Today \$[^"]*"/,`title="Today $${fn(p)}"`):"";
   $("kKey").innerHTML=tickKey([{k:"today",p}])+(ks.length?`<span style="--c:transparent">Listed strikes $${fn(ks[0],0)} to $${fn(ks[ks.length-1],0)}</span>`:"");
-  $("xKey").innerHTML=tickKey(marks).replace("Break-even","Break-even at midpoint")+`<span style="--c:transparent">Exit 1 <b style="color:var(--k0)">blue</b>, Exit 2 <b style="color:var(--k2)">green</b>, Exit 3 <b style="color:var(--k1)">orange</b> on the charts</span>`;
+  $("xKey").innerHTML=tickKey(marks).replace("Break-even","Break-even at midpoint");
 }
 function ivReadout(){
   $("shiftVal").textContent=S.ivShift?(S.ivShift>0?"+":"")+S.ivShift+"% (volatility × "+fn(1+S.ivShift/100,2)+")":"none";
@@ -617,8 +613,9 @@ function derived(){
   const cc=S.tab==="cc",pt=S.tab==="put",lp=!cc&&!pt;
   $("leapTab").hidden=!lp;$("ccTab").hidden=!cc;$("putTab").hidden=!pt;
   $("tabLeap").setAttribute("aria-selected",lp);$("tabCC").setAttribute("aria-selected",cc);$("tabPut").setAttribute("aria-selected",pt);
-  $("stockGrid").hidden=pt;$("favRow").hidden=pt;favRender();$("stockHint").hidden=pt;$("srPanel").hidden=pt;
-  $("payInputs").hidden=!lp||S.view!=="payoff";$("highInputs").hidden=!lp;
+  $("stockGrid").hidden=pt;$("favRow").hidden=pt;favRender();$("stockHint").hidden=true;$("srPanel").hidden=!cc;$("lslOpen").hidden=!lp;$("apiInfo").hidden=true;
+  {const pl=$("pxLine");if(pl)pl.textContent=S.spot>0&&S.dataDate?"$"+fn(S.spot)+" · "+fdate(S.dataDate).replace(/, \d{4}$/,""):"Press Refresh"}
+  $("payInputs").hidden=true;$("highInputs").hidden=true;
   putDerived();
   ccDerived();
   $("vPayoff").setAttribute("aria-pressed",S.view==="payoff");$("vTime").setAttribute("aria-pressed",S.view==="time");
@@ -857,8 +854,8 @@ function timeCharts(act){ // one chart: what the position is worth over time if 
 function timeReadout(ctx,d,el,svg){
   const {ex,series,sx,sy,t,cost,sh,r}=ctx;d=Math.max(0,Math.min(t,Math.round(d)));
   const rows=ex.map((o,k)=>{const v=series[k][d],pl=v-cost;
-    return `<tr><td><span class="sw" style="display:inline-block;background:${colX(o.i)};margin-right:6px;vertical-align:-1px"></span>Exit ${o.i+1}: $${fn(o.x,0)} (${fp((o.x/S.spot-1)*100)})</td><td>${fm(v)}</td><td class="${cls(pl)}">${fs(pl)}</td><td class="${cls(pl)}">${fp((v/cost-1)*100)}</td><td>${fm(sh*o.x)}</td></tr>`}).join("");
-  el.innerHTML=`<table><caption>Sold on ${fdate(addDays(S.dataDate,d))} (day ${d} of ${t}) · $${r.strike} call, cost ${fm(cost)}</caption><thead><tr><th>Stock at sale</th><th>Call value</th><th>Profit/loss</th><th>Return</th><th>Same money in shares</th></tr></thead><tbody>${rows}</tbody></table>`;
+    return `<tr><td><span class="sw" style="display:inline-block;background:${colX(o.i)};margin-right:6px;vertical-align:-1px"></span>Exit ${o.i+1}: $${fn(o.x,0)} (${fp((o.x/S.spot-1)*100)})</td><td>${fm(v)}</td><td class="${cls(pl)}">${fs(pl)}</td><td class="${cls(pl)}">${fp((v/cost-1)*100)}</td></tr>`}).join("");
+  el.innerHTML=`<table><caption>Sold on ${fdate(addDays(S.dataDate,d))} (day ${d} of ${t}) · $${r.strike} call, cost ${fm(cost)}</caption><thead><tr><th>Stock at sale</th><th>Call value</th><th>Profit/loss</th><th>Return</th></tr></thead><tbody>${rows}</tbody></table>`;
   const hov=svg.querySelector(".hov");hov.style.display="";
   const line=hov.querySelector("line");line.setAttribute("x1",sx(d));line.setAttribute("x2",sx(d));
   hov.querySelectorAll("circle").forEach((c,k)=>{c.setAttribute("cx",sx(d));c.setAttribute("cy",sy(series[k][d]))});
@@ -2635,7 +2632,7 @@ async function lslStart(){
   finally{avCtx="";slPxSave();lslRender();lslSyncBtn()}
 }
 function lslSyncBtn(){const b=$("lslOpen");if(!b)return;const R=lslRun;
-  b.textContent=R.phase==="running"?`LEAP shortlist running… ${R.step==="B"?"chains "+R.optChecked:R.checked+" of "+R.total}`:"Shortlist LEAP candidates"}
+  b.textContent=R.phase==="running"?`Shortlist… ${R.step==="B"?"chains "+R.optChecked:R.checked+" of "+R.total}`:"Shortlist LEAPs"}
 function lslRowHtml(o,dis){
   const kd=o.k%1?2:0;
   return `<label class="slrow${dis?" dis":""}"><input type="checkbox" data-lsl="${esc(o.sym)}"${dis?" disabled":""}${lslSel.has(o.sym)?" checked":""}><div>
