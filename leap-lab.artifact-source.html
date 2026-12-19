@@ -528,7 +528,7 @@ function exitSliders(){
   const kIdx=x=>{if(x<=ks[0])return 0;for(let i=1;i<ks.length;i++)if(x<=ks[i])return i-1+(x-ks[i-1])/(ks[i]-ks[i-1]);return ks.length-1};
   $("kt0").innerHTML=ks.length>1?tickHtml(0,ks.length-1,[{k:"today",p:kIdx(p)}]).replace(/title="Today \$[^"]*"/,`title="Today $${fn(p)}"`):"";
   $("kKey").innerHTML=tickKey([{k:"today",p}])+(ks.length?`<span style="--c:transparent">Listed strikes $${fn(ks[0],0)} to $${fn(ks[ks.length-1],0)}</span>`:"");
-  $("xKey").innerHTML=tickKey(marks).replace("Break-even","Break-even at midpoint")+`<span style="--c:transparent">Exit 1 <b style="color:var(--k0)">blue</b>, Exit 2 <b style="color:var(--k1)">orange</b>, Exit 3 <b style="color:var(--k2)">green</b> on the charts</span>`;
+  $("xKey").innerHTML=tickKey(marks).replace("Break-even","Break-even at midpoint")+`<span style="--c:transparent">Exit 1 <b style="color:var(--k0)">blue</b>, Exit 2 <b style="color:var(--k2)">green</b>, Exit 3 <b style="color:var(--k1)">orange</b> on the charts</span>`;
 }
 function ivReadout(){
   $("shiftVal").textContent=S.ivShift?(S.ivShift>0?"+":"")+S.ivShift+"% (volatility × "+fn(1+S.ivShift/100,2)+")":"none";
@@ -715,6 +715,7 @@ function spreadLabels(items,minGap){ // items {y}; returns adjusted y so labels 
 const ivx=v=>v*(1+(S.ivShift||0)/100);   // implied volatility after the volatility change slider
 function activeStrikes(){return S.strikes.map((r,i)=>({r,i})).filter(o=>o.r.on&&o.r.strike>0&&o.r.mid>0&&o.r.iv>0)}
 const colK=i=>`var(--k${i})`;
+const colX=i=>["var(--k0)","var(--k2)","var(--k1)"][i];   // exit colours: 1 blue, 2 green, 3 orange
 function exitsOn(){S.exOn=S.exOn||[true,true,true];return S.exits.map((x,i)=>({x,i})).filter(o=>o.x>0&&(o.i===0||S.exOn[o.i]!==false))}
 
 /* ---------- payoff view ---------- */
@@ -756,7 +757,7 @@ function payoffCharts(act){
     // level markers
     levels.forEach(v=>{g+=`<line x1="${sx(v)}" x2="${sx(v)}" y1="${m.t}" y2="${H-m.b}" stroke="var(--lvl)" stroke-dasharray="1 5"/><text x="${sx(v)+3}" y="${H-m.b-6}" style="fill:var(--lvl)">$${v}</text>`});
     // top markers
-    const marks=[{x:spot,t:"Today $"+fn(spot,0)},{x:K,t:"Strike $"+K}];exitsOn().forEach(o=>marks.push({x:o.x,t:"Exit "+(o.i+1)+" $"+fn(o.x,0),c:colK(o.i)}));
+    const marks=[{x:spot,t:"Today $"+fn(spot,0)},{x:K,t:"Strike $"+K}];exitsOn().forEach(o=>marks.push({x:o.x,t:"Exit "+(o.i+1)+" $"+fn(o.x,0),c:colX(o.i)}));
     if(S.high)marks.push({x:S.high,t:"52-wk high $"+fn(S.high,0)});
     marks.sort((a,b)=>a.x-b.x);let lastPx=-1e9,row=0;
     marks.forEach(mk=>{if(mk.x<xmin||mk.x>xmax)return;const px=sx(mk.x);row=(px-lastPx<92)?(row+1)%4:0;lastPx=px;
@@ -807,7 +808,7 @@ function timeCharts(act){ // one chart: what the position is worth over time if 
   const t=totalDays(),half=Math.floor(t/2),n=S.contracts,spot=S.spot,r=act[0].r,cost=r.mid*100*n,sh=cost/spot,ex=exitsOn();
   const val=(X,d)=>bs(X,r.strike,(t-d)/365,ivx(r.iv)/100,S.rate/100)*100*n;
   const series=ex.map(o=>{const ys=[];for(let d=0;d<=t;d++)ys.push(val(o.x,d));return ys});
-  let HI=cost;series.forEach((ys,k)=>{ys.forEach(v=>{HI=Math.max(HI,v)});HI=Math.max(HI,sh*ex[k].x)});HI*=1.06;
+  let HI=cost;series.forEach((ys,k)=>{ys.forEach(v=>{HI=Math.max(HI,v)});});HI*=1.06;
   const W=cw(),H=W<520?Math.round(W*1.1):420,m={l:W<520?58:72,r:W<520?62:78,t:36,b:44},iw=W-m.l-m.r,ih=H-m.t-m.b,lo=0,hi=HI;
   const sx=d=>m.l+d/t*iw,sy=v=>m.t+(hi-v)/(hi-lo)*ih,money=v=>"$"+(Math.round(v)||0).toLocaleString("en-US");
   let g="";
@@ -817,20 +818,18 @@ function timeCharts(act){ // one chart: what the position is worth over time if 
   g+=`<line x1="${sx(half)}" x2="${sx(half)}" y1="${m.t-4}" y2="${H-m.b}" stroke="var(--stock)" stroke-dasharray="5 4"/><text x="${sx(half)}" y="${m.t-14}" text-anchor="middle" class="lab">Midpoint ${fdate(addDays(S.dataDate,half))}</text>`;
   // what you paid, and the same money put into shares instead (one dashed line per exit price)
   g+=`<line x1="${m.l}" x2="${W-m.r}" y1="${sy(cost)}" y2="${sy(cost)}" stroke="var(--zero)" stroke-width="2"/><text x="${m.l+6}" y="${sy(cost)-6}" style="fill:var(--ink);font-weight:600;paint-order:stroke;stroke:var(--panel);stroke-width:3px">Paid ${fm(cost)}</text>`;
-  ex.forEach(o=>{g+=`<line x1="${m.l}" x2="${W-m.r}" y1="${sy(sh*o.x)}" y2="${sy(sh*o.x)}" stroke="${colK(o.i)}" stroke-width="1.4" stroke-dasharray="6 4" opacity=".75"/>`});
   const ends=[],mids=[];
   ex.forEach((o,k)=>{
     const ys=series[k];let d="";ys.forEach((v,j)=>{d+=(j?"L":"M")+sx(j).toFixed(1)+","+sy(v).toFixed(1)});
-    g+=`<path d="${d}" fill="none" stroke="${colK(o.i)}" stroke-width="2.6" stroke-linejoin="round"/>`;
-    [half,t].forEach(j=>{g+=`<circle cx="${sx(j)}" cy="${sy(ys[j])}" r="4.5" fill="${colK(o.i)}" stroke="var(--panel)" stroke-width="1.5"/>`});
+    g+=`<path d="${d}" fill="none" stroke="${colX(o.i)}" stroke-width="2.6" stroke-linejoin="round"/>`;
+    [half,t].forEach(j=>{g+=`<circle cx="${sx(j)}" cy="${sy(ys[j])}" r="4.5" fill="${colX(o.i)}" stroke="var(--panel)" stroke-width="1.5"/>`});
     ends.push({y:sy(ys[t]),v:ys[t],i:o.i});mids.push({y:sy(ys[half]),v:ys[half],i:o.i});
   });
-  spreadLabels(mids,13).forEach(o=>{g+=`<text x="${sx(half)-8}" y="${o.y+4}" text-anchor="end" style="fill:${colK(o.i)};font-weight:600;paint-order:stroke;stroke:var(--panel);stroke-width:3px">${fm(o.v)}</text>`});
-  spreadLabels(ends,13).forEach(o=>{g+=`<text x="${W-m.r+8}" y="${o.y+4}" style="fill:${colK(o.i)};font-weight:600">${fm(o.v)}</text>`});
+  spreadLabels(ends,13).forEach(o=>{g+=`<text x="${W-m.r+8}" y="${o.y+4}" style="fill:${colX(o.i)};font-weight:600">${fm(o.v)}</text>`});
   g+=`<text x="${m.l+iw/2}" y="${H-4}" text-anchor="middle">Date you sell</text>`;
-  g+=`<g class="hov" style="display:none"><line y1="${m.t}" y2="${H-m.b}" stroke="var(--ink)"/>${ex.map(o=>`<circle r="4.5" fill="${colK(o.i)}" stroke="var(--panel)" stroke-width="1.5"/>`).join("")}</g>`;
-  const legend=ex.map(o=>`<span style="color:${colK(o.i)}"><i></i><span style="color:var(--muted)">Exit ${o.i+1}: stock at $${fn(o.x,0)} (${fp((o.x/spot-1)*100)})</span></span>`).join("")+
-    `<span style="color:var(--stock)"><i style="border-top-style:dashed"></i><span style="color:var(--muted)">Same money in shares, at each exit price</span></span><span style="color:var(--zero)"><i></i><span style="color:var(--muted)">What you paid</span></span>`;
+  g+=`<g class="hov" style="display:none"><line y1="${m.t}" y2="${H-m.b}" stroke="var(--ink)"/>${ex.map(o=>`<circle r="4.5" fill="${colX(o.i)}" stroke="var(--panel)" stroke-width="1.5"/>`).join("")}</g>`;
+  const legend=ex.map(o=>`<span style="color:${colX(o.i)}"><i></i><span style="color:var(--muted)">Exit ${o.i+1}: stock at $${fn(o.x,0)} (${fp((o.x/spot-1)*100)})</span></span>`).join("")+
+    `<span style="color:var(--zero)"><i></i><span style="color:var(--muted)">What you paid</span></span>`;
   const html=`<figure class="chart" data-kind="time" data-ci="0">
     <figcaption>${esc(S.ticker)} $${r.strike} call, ${esc(fmon(S.expiry))} expiry: what it's worth on the day you sell</figcaption>
     <div class="capsub">${n} contract${n>1?"s":""}, cost ${fm(cost)}. Each line assumes the stock is at that exit price on the sale date.</div>
@@ -842,7 +841,7 @@ function timeCharts(act){ // one chart: what the position is worth over time if 
 function timeReadout(ctx,d,el,svg){
   const {ex,series,sx,sy,t,cost,sh,r}=ctx;d=Math.max(0,Math.min(t,Math.round(d)));
   const rows=ex.map((o,k)=>{const v=series[k][d],pl=v-cost;
-    return `<tr><td><span class="sw" style="display:inline-block;background:${colK(o.i)};margin-right:6px;vertical-align:-1px"></span>Exit ${o.i+1}: $${fn(o.x,0)} (${fp((o.x/S.spot-1)*100)})</td><td>${fm(v)}</td><td class="${cls(pl)}">${fs(pl)}</td><td class="${cls(pl)}">${fp((v/cost-1)*100)}</td><td>${fm(sh*o.x)}</td></tr>`}).join("");
+    return `<tr><td><span class="sw" style="display:inline-block;background:${colX(o.i)};margin-right:6px;vertical-align:-1px"></span>Exit ${o.i+1}: $${fn(o.x,0)} (${fp((o.x/S.spot-1)*100)})</td><td>${fm(v)}</td><td class="${cls(pl)}">${fs(pl)}</td><td class="${cls(pl)}">${fp((v/cost-1)*100)}</td><td>${fm(sh*o.x)}</td></tr>`}).join("");
   el.innerHTML=`<table><caption>Sold on ${fdate(addDays(S.dataDate,d))} (day ${d} of ${t}) · $${r.strike} call, cost ${fm(cost)}</caption><thead><tr><th>Stock at sale</th><th>Call value</th><th>Profit/loss</th><th>Return</th><th>Same money in shares</th></tr></thead><tbody>${rows}</tbody></table>`;
   const hov=svg.querySelector(".hov");hov.style.display="";
   const line=hov.querySelector("line");line.setAttribute("x1",sx(d));line.setAttribute("x2",sx(d));
@@ -2136,7 +2135,7 @@ function leapPriceRender(){ // LEAP: 12 months, 200-day EMA
   if(!tc||!tc.hist||tc.hist.c.length<60){el.innerHTML=histNote("LEAP");return}
   const r=activeStrikes()[0],bm=r?beMid():null,lines=r?[{p:r.r.strike,label:"Strike",col:PX_STRIKE,dash:"6 3"}]:[];
   if(bm)lines.push({p:+bm.toFixed(2),label:"Break-even at midpoint",col:PX_BE,dash:"2 3",right:1});
-  exitsOn().forEach(o=>lines.push({p:o.x,label:"Exit "+(o.i+1),col:colK(o.i),dash:"8 4",right:1}));
+  exitsOn().forEach(o=>lines.push({p:o.x,label:"Exit "+(o.i+1),col:colX(o.i),dash:"8 4",right:1}));
   const ch=priceChart({sym,kind:"px-leap",h:tc.hist,show:250,ma:{n:200,ema:true},lines});
   el.innerHTML=ch?ch.html:"";ch&&ch.wire();
 }
