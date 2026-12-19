@@ -244,6 +244,15 @@ footer{margin-top:22px;color:var(--muted);font-size:12px;max-width:90ch}
 <section class="panel" id="leapSlK" aria-label="Strike">
   <div class="xrow"><label class="xl" for="ks0">Strike</label><div class="trk"><input type="range" id="ks0" min="0" step="1" aria-label="Strike 1 slider"><div class="ticks" id="kt0" aria-hidden="true"></div></div><input type="number" id="kN" inputmode="decimal" step="any" aria-label="Strike 1 in dollars"></div>
   <div class="tkey" id="kKey"></div>
+  <div style="margin-top:10px;border-top:1px solid var(--line);padding-top:10px">
+    <label class="chk"><input type="checkbox" id="bOn"> I bought this option: use my price instead of today's market price</label>
+    <div class="grid2" id="bRow" style="margin-top:8px;grid-template-columns:repeat(3,minmax(0,1fr))">
+      <label class="f">Price I paid ($ per share)<input type="number" id="bPx" inputmode="decimal" step="0.01" min="0"></label>
+      <label class="f">Strike ($)<input type="number" id="bK" inputmode="decimal" step="any" min="0"></label>
+      <label class="f">Expiry<input type="date" id="bExp"></label>
+    </div>
+    <p class="hint" id="bNote" style="margin:6px 0 0"></p>
+  </div>
 </section>
 <div id="leapPx"></div>
 <div class="seg" role="group" aria-label="Chart view">
@@ -453,6 +462,7 @@ let S=DEF();
 try{const raw=localStorage.getItem(KEY);if(raw){const o=JSON.parse(raw);if(o&&o.strikes&&o.strikes.length===3)S=Object.assign(DEF(),o)}}catch(e){}
 try{const tk=localStorage.getItem(KEY+"-ticker");if(tk)S.ticker=tk}catch(e){}
 S.put=Object.assign({tickers:[S.ticker||"CRWD"],days:30,maxAssign:20,hideThin:false,sort:{col:"ann",dir:-1},open:null,picks:{}},S.put||{});try{const wl=JSON.parse(localStorage.getItem(KEY+"-watch")||"null");if(Array.isArray(wl)&&wl.length)S.put.tickers=wl}catch(e){}
+S.bought=S.bought||{};   // per ticker: {on,px,k,exp}, the LEAP you actually bought
 if(!S.rateSrc){S.rateSrc="auto";S.rate=3.8875}   // v56: default rate 3.8875% (was 0%) unless typed
 S.lsl=Object.assign({months:12,dLo:0.6,dHi:0.8,maxCost:3500,lo:0,hi:50,trend:true,qual:false,minVol:50,cap:40,extra:""},S.lsl||{});
 S.sl=Object.assign({maxPrice:250,minRet:1.5,lo:15,hi:35,extra:"",minVol:50},S.sl||{});
@@ -630,7 +640,10 @@ function staleBanner(){const d=dataTicker();if(S.ticker&&S.ticker!==d)return `<d
   const L=S.latest;if(L&&L.ticker===S.ticker&&L.date>S.dataDate&&S.loaded&&S.loaded.dataDate===S.dataDate)return `<div class="banner"><b>⚠ Options are from ${fdate(S.dataDate)}, one session behind.</b> ${esc(S.ticker)} closed at $${fn(L.close)} on ${fdate(L.date)} (${fp((L.close/S.spot-1)*100)} vs the $${fn(S.spot)} used here). Alpha Vantage hasn't published that day's options yet; refresh later for the newer chain.</div>`;
   return ""}
 function num(v){const n=parseFloat(v);return isFinite(n)?n:null}
-function autofill(i){
+function boughtFor(){const b=S.bought&&S.bought[S.ticker];return b&&b.on&&b.px>0&&b.k>0&&b.exp?b:null}
+function boughtMatch(){const b=boughtFor(),r=S.strikes[0];return b&&r&&Math.abs(r.strike-b.k)<0.001&&S.expiry===b.exp?b:null}
+function autofill(i){autofill0(i);const b=i===0&&boughtMatch();if(b){S.strikes[0].mid=b.px;S.strikes[0].src="bought"}}
+function autofill0(i){
   const r=S.strikes[i];if(r.strike==null)return;
   const c=chain.find(c=>Math.abs(c.k-r.strike)<0.001);
   if(c){Object.assign(r,{mid:c.mark,iv:+(c.iv*100).toFixed(2),bid:c.bid,ask:c.ask,oi:c.oi,delta:c.delta,src:"chain"});return}
@@ -653,6 +666,7 @@ function onInput(e){
   if(/^put/.test(id))return;   // the put tab has its own handlers
   if(id==="srOn"){S.srOn=$("srOn").checked;save();schedule();return}
   {const mm=/^xs([0-2])$/.exec(id);if(mm){const i=+mm[1],v=+e.target.value;$("x"+i).value=v;S.exits[i]=v;if(i===0)S.exitManual=true;$("xw"+i).classList.remove("off");ivReadout();if(e.type==="change")save();schedule();return}}
+  if(id==="bOn"||id==="bPx"||id==="bK"||id==="bExp"){boughtInput(id,e);return}
   if(id==="xo1"||id==="xo2"){S.exOn=S.exOn||[true,true,true];S.exOn[+id[2]]=e.target.checked;exitSliders();save();schedule();return}
   if(id==="ks0"){const ks=strikeList(),k=ks[+e.target.value];if(k){$("kN").value=k;setStrike(k)}if(e.type==="change")save();return}
   if(id==="kN"){const k=num(e.target.value);if(k>0)setStrike(k);if(e.type==="change")save();return}
@@ -855,7 +869,7 @@ function tiles(act){
     const cost=r.mid*100*n,be=r.strike+r.mid,itm=Math.max(S.spot-r.strike,0),tv=r.mid-itm;
     const sp=r.bid!=null&&r.ask!=null?fn((r.ask-r.bid)/Math.max(r.mid,.01)*100,0)+"%":"n/a";
     return `<div class="tile"><h3><span class="sw" style="background:${colK(i)}"></span>$${r.strike} call · ${esc(fmon(S.expiry))}</h3><dl>
-      <dt>Cost</dt><dd>${fm(cost)}</dd>
+      <dt>${r.src==="bought"?"Cost (your price)":"Cost"}</dt><dd>${fm(cost)}</dd>
       <dt>Break-even at expiry</dt><dd>$${fn(be,2)} (${fp((be/S.spot-1)*100)})</dd>
       <dt>Time value in the price</dt><dd>${fm(tv*100*n)} (${fn(tv/r.mid*100,0)}%)</dd>
       <dt>Implied volatility</dt><dd>${fn(ivx(r.iv),1)}%${S.ivShift?" (changed "+(S.ivShift>0?"+":"")+S.ivShift+"%)":""}</dd>
@@ -878,7 +892,7 @@ function render(){
     main.innerHTML=`<div class="empty">Set an exit price to see return over time.</div>`;$("leapTiles").innerHTML=tiles(act);charts=[];return}
   const list=S.view==="payoff"?payoffCharts(act):timeCharts(act);
   const leapMissing=missFor("leap",S.months)?`<div class="banner bad"><b>\u274C No LEAP chain found near ${esc($("months").selectedOptions[0]?.dataset.base||S.months+" months")} for ${esc(S.ticker)}.</b> Mid prices below are model estimates, not market quotes. Try another length.</div>`:"";
-  main.innerHTML=staleBanner()+leapMissing+list.map(o=>o.html).join("");$("leapTiles").innerHTML=tiles(act);
+  main.innerHTML=staleBanner()+leapMissing+list.map(o=>o.html).join("");$("leapTiles").innerHTML=tiles(act);boughtSync();
   leapPriceRender();
   charts=list.map(o=>o.ctx);
   main.querySelectorAll("figure.chart").forEach((fig,k)=>{
@@ -1154,7 +1168,8 @@ async function refresh(force){force=force===true;
   }catch(e){setStatus(errMsg(e),"err")}
   finally{$("refresh").disabled=false;refreshing=false;schedule();
     if(refreshAgain){refreshAgain=false;if(S.ticker&&S.ticker!==dataTicker())setTimeout(()=>refresh(),0)}
-    else if(lslPend&&lslPend.sym===S.ticker&&S.ticker===dataTicker())setTimeout(lslApply,0)}   // opened from the LEAP shortlist: switch to its expiry and strike   // a symbol picked while this one loaded
+    else if(lslPend&&lslPend.sym===S.ticker&&S.ticker===dataTicker())setTimeout(lslApply,0)
+    else{const b=boughtFor();if(b&&S.ticker===dataTicker()&&(Math.abs(S.strikes[0].strike-b.k)>0.001||S.expiry!==b.exp))setTimeout(boughtShow,0)}}   // opened from the LEAP shortlist: switch to its expiry and strike   // a symbol picked while this one loaded
 }
 let refreshing=false,refreshAgain=false;
 
@@ -1760,7 +1775,7 @@ $("reset").onclick=()=>{
     S.cc.days=30;S.cc.expiry=nearestFriday(addDays(S.dataDate,30));S.cc.expVerified="none";ccChain=[];
     ccSetByPct([0,0.05,0.10],false);ccSync();save();render();ccRefetch(true);return;
   }
-  const keep={ticker:tk,tab:S.tab,basis:S.basis,shares:S.shares,ccK:S.ccK,earn:S.earn,earnSrc:S.earnSrc,earnLast:S.earnLast,sr:S.sr,srOn:S.srOn,cc:S.cc,loaded:S.loaded,latest:S.latest,miss:S.miss,contracts:S.contracts,rate:S.rate,put:S.put,favs:S.favs};
+  const keep={ticker:tk,tab:S.tab,basis:S.basis,bought:S.bought,shares:S.shares,ccK:S.ccK,earn:S.earn,earnSrc:S.earnSrc,earnLast:S.earnLast,sr:S.sr,srOn:S.srOn,cc:S.cc,loaded:S.loaded,latest:S.latest,miss:S.miss,contracts:S.contracts,rate:S.rate,put:S.put,favs:S.favs};
   S=Object.assign(DEF(),keep);
   if(L){
     Object.assign(S,{spot:L.spot,dataDate:L.dataDate,high:L.high,expiry:L.expiry,months:L.months,expVerified:L.listed?"chain":"none"});
@@ -1856,7 +1871,7 @@ function putSaveList(){
       let push=false;Object.keys(m).forEach(t=>{const v=+m[t];if(v>0)S.basis[t]=v});
       Object.keys(S.basis).forEach(t=>{if(!(+m[t]>0))push=true});
       const d0=(bs0.exists&&bs0.data())||{},rs=d0.shares||{},rk=d0.strikes||{};
-      Object.keys(rs).forEach(t=>{if(+rs[t]>0)S.shares[t]=+rs[t]});Object.keys(rk).forEach(t=>{if(+rk[t]>0)S.ccK[t]=+rk[t]});
+      Object.keys(rs).forEach(t=>{if(+rs[t]>0)S.shares[t]=+rs[t]});const rb=d0.bought||{};Object.keys(rb).forEach(t=>{if(rb[t]&&typeof rb[t]==='object')S.bought[t]=rb[t]});if(Object.keys(S.bought).some(t=>!rb[t]))push=true;Object.keys(rk).forEach(t=>{if(+rk[t]>0)S.ccK[t]=+rk[t]});
       Object.keys(S.shares).forEach(t=>{if(!(+rs[t]>0))push=true});Object.keys(S.ccK).forEach(t=>{if(!(+rk[t]>0))push=true});
       save();if(push)basisSave();ccSync();if(S.tab==="cc")render()}catch(e){}
     putDb=db.collection("data/users/"+id).doc("putWatch");
@@ -2100,17 +2115,17 @@ function priceChart(o){ // closing price with Bollinger bands (20-day average +/
   const long=show>130,tk=W<520?3:5;for(let t=0;t<tk;t++){const i=Math.round(t*(pts.length-1)/(tk-1));g+=`<text x="${sx(i)}" y="${H-8}" text-anchor="${t===0?"start":t===tk-1?"end":"middle"}">${esc(long?fmon(pts[i].d):fdate(pts[i].d).replace(/, \d{4}$/,""))}</text>`}
   const line=k=>{let d="",pen=false;pts.forEach((p,i)=>{if(p[k]==null){pen=false;return}d+=(pen?"L":"M")+sx(i).toFixed(1)+" "+sy(p[k]).toFixed(1);pen=true});return d};
   const band=pts.map((p,i)=>(i?"L":"M")+sx(i).toFixed(1)+" "+sy(p.hi).toFixed(1)).join("")+pts.slice().reverse().map((p,j)=>"L"+sx(pts.length-1-j).toFixed(1)+" "+sy(p.lo).toFixed(1)).join("")+"Z";
-  g+=`<path d="${band}" fill="var(--k0)" fill-opacity=".10" stroke="none"/><path d="${line("hi")}" fill="none" stroke="var(--k0)" stroke-width="1.2" stroke-opacity=".8"/><path d="${line("lo")}" fill="none" stroke="var(--k0)" stroke-width="1.2" stroke-opacity=".8"/><path d="${line("m")}" fill="none" stroke="var(--k0)" stroke-width="1.2" stroke-dasharray="3 3" stroke-opacity=".8"/>`;
+  g+=`<path d="${band}" fill="var(--k0)" fill-opacity=".10" stroke="none"/><path d="${line("hi")}" fill="none" stroke="var(--k0)" stroke-width="1.2" stroke-opacity=".8"/><path d="${line("lo")}" fill="none" stroke="var(--k0)" stroke-width="1.2" stroke-opacity=".8"/>${o.noMid?"":`<path d="${line("m")}" fill="none" stroke="var(--k0)" stroke-width="1.2" stroke-dasharray="3 3" stroke-opacity=".8"/>`}`;
   g+=`<path d="${line("ma")}" fill="none" stroke="var(--k1)" stroke-width="1.8"/><path d="${line("c")}" fill="none" stroke="var(--ink)" stroke-width="1.8"/>`;
   let lastY=null;lines.slice().sort((a,b)=>b.p-a.p).forEach(l=>{const y=sy(l.p);let ty=y-4;if(lastY!=null&&Math.abs(ty-lastY)<12)ty=lastY+12;lastY=ty;
-    g+=`<line x1="${mg.l}" x2="${W-mg.r}" y1="${y}" y2="${y}" stroke="${l.col}" stroke-width="1.5" stroke-dasharray="${l.dash}"/><text x="${l.right?W-mg.r-4:mg.l+4}" y="${ty}" text-anchor="${l.right?"end":"start"}" style="fill:${l.col};font-weight:600">${esc(l.label)} $${fn(l.p,l.p%1?2:0)}</text>`});
+    g+=`<line x1="${mg.l}" x2="${W-mg.r}" y1="${y}" y2="${y}" stroke="${l.col}" stroke-width="1.5"${l.dash?` stroke-dasharray="${l.dash}"`:""}/><text x="${l.right?W-mg.r-4:mg.l+4}" y="${ty}" text-anchor="${l.right?"end":"start"}" style="fill:${l.col};font-weight:600">${esc(l.label)} $${fn(l.p,l.p%1?2:0)}</text>`});
   const L=pts[pts.length-1],pos=(L.c-L.lo)/(L.hi-L.lo)*100;
   g+=`<circle cx="${sx(pts.length-1)}" cy="${sy(L.c)}" r="4" fill="var(--ink)"/><g class="hov" style="display:none"><line y1="${mg.t}" y2="${H-mg.b}" stroke="var(--ink)" stroke-opacity=".4"/><circle r="4.5" fill="none" stroke="var(--ink)" stroke-width="1.5"/></g>`;
   const rd=p=>{const ps=(p.c-p.lo)/(p.hi-p.lo)*100;return [["Date",fdate(p.d)],["Close","$"+fn(p.c)],["Bollinger bands","$"+fn(p.lo)+" to $"+fn(p.hi)+" (average $"+fn(p.m)+")"],["Position in the bands",fn(ps,0)+"% (0% = lower band, 50% = average)"],[maName,p.ma!=null?"$"+fn(p.ma)+(p.c<p.ma?" (price below it)":" (price above it)"):"–"]].map(([a,b])=>`<tr><td style="white-space:normal">${a}</td><td style="text-align:right;white-space:normal">${b}</td></tr>`).join("")};
-  const span=show>=240?"12 months":show>130?Math.round(show/21)+" months":"last "+show+" trading days";
+  const span=o.spanLabel||(show>=240?"12 months":show>130?Math.round(show/21)+" months":"last "+show+" trading days");
   const html=`<figure class="chart" data-kind="${o.kind}"><figcaption>${esc(o.sym)} price, ${span} · ${esc(fdate(L.d))} close $${fn(L.c)}</figcaption>
     <div class="capsub">The price sits at ${fn(pos,0)}% of the Bollinger bands (0% is the lower band, 50% the 20-day average)${L.ma!=null?`, ${L.c<L.ma?"below":"above"} its ${maName} of $${fn(L.ma)}`:""}. Bands are the 20-day average plus or minus 2 standard deviations of daily closes. End-of-day data. Not advice.</div>
-    <div class="legend"><span style="color:var(--ink)"><i></i><span style="color:var(--muted)">Close</span></span><span style="color:var(--k0)"><i></i><span style="color:var(--muted)">Bollinger bands</span></span><span style="color:var(--k1)"><i></i><span style="color:var(--muted)">${maName}</span></span>${lines.map(l=>`<span style="color:${l.col}"><i style="border-top-style:${l.dash==="2 3"?"dotted":"dashed"}"></i><span style="color:var(--muted)">${esc(l.label)}</span></span>`).join("")}</div>
+    <div class="legend"><span style="color:var(--ink)"><i></i><span style="color:var(--muted)">Close</span></span><span style="color:var(--k0)"><i></i><span style="color:var(--muted)">Bollinger bands</span></span><span style="color:var(--k1)"><i></i><span style="color:var(--muted)">${maName}</span></span>${lines.map(l=>`<span style="color:${l.col}"><i style="border-top-style:${!l.dash?"solid":l.dash==="2 3"?"dotted":"dashed"}"></i><span style="color:var(--muted)">${esc(l.label)}</span></span>`).join("")}</div>
     <svg class="c" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(o.sym)} closing price with Bollinger bands and the ${maName}">${g}</svg><div class="readout"><table><caption>${esc(fdate(L.d))}</caption><tbody>${rd(L)}</tbody></table></div></figure>`;
   const wire=()=>{
     const fig=document.querySelector(`figure[data-kind="${o.kind}"]`);if(!fig)return;
@@ -2133,11 +2148,12 @@ function leapPriceRender(){ // LEAP: 12 months, 200-day EMA
   const sym=S.loaded&&S.loaded.ticker,tc=sym&&tcache[sym];
   if(!sym||sym!==S.ticker){el.innerHTML="";return}
   if(!tc||!tc.hist||tc.hist.c.length<60){el.innerHTML=histNote("LEAP");return}
-  const r=activeStrikes()[0],bm=r?beMid():null,lines=r?[{p:r.r.strike,label:"Strike",col:PX_STRIKE,dash:"6 3"}]:[];
-  if(bm)lines.push({p:+bm.toFixed(2),label:"Break-even at midpoint",col:PX_BE,dash:"2 3",right:1});
-  exitsOn().forEach(o=>lines.push({p:o.x,label:"Exit "+(o.i+1),col:colX(o.i),dash:"8 4",right:1}));
-  const ch=priceChart({sym,kind:"px-leap",h:tc.hist,show:250,ma:{n:200,ema:true},lines});
-  el.innerHTML=ch?ch.html:"";ch&&ch.wire();
+  const r=activeStrikes()[0],lines=r?[{p:r.r.strike,label:"Strike",col:PX_STRIKE,dash:""}]:[];   // strike only, no dashed lines (Alan, v59)
+  const span=[250,63,21].includes(S.pxSpan)?S.pxSpan:250;
+  const ch=priceChart({sym,kind:"px-leap",h:tc.hist,show:span,ma:{n:200,ema:true},lines,noMid:true,spanLabel:{250:"1 year",63:"3 months",21:"1 month"}[span]});
+  const seg=`<div class="seg" role="group" aria-label="Price chart range" style="margin-bottom:8px">${[[250,"1 year"],[63,"3 months"],[21,"1 month"]].map(([v,t])=>`<button type="button" data-pxspan="${v}" aria-pressed="${span===v}">${t}</button>`).join("")}</div>`;
+  el.innerHTML=ch?seg+ch.html:"";ch&&ch.wire();
+  el.querySelectorAll("[data-pxspan]").forEach(b=>b.onclick=()=>{S.pxSpan=+b.dataset.pxspan;save();leapPriceRender()});
 }
 function ccPriceRender(){ // Covered calls: 60 days, 50-day average
   const el=$("ccPx");if(!el)return;
@@ -2697,6 +2713,30 @@ async function lslApply(){
   const ks=strikeList(),k=ks.length?ks.reduce((a,b)=>Math.abs(b-p.k)<Math.abs(a-p.k)?b:a):p.k;
   setStrike(k);syncInputs();save();render();
 }
+function boughtSync(){ // fill the bought box for the open ticker
+  const b=S.bought[S.ticker]||{},on=!!b.on,act=document.activeElement;
+  $("bOn").checked=on;["bPx","bK","bExp"].forEach(id=>{$(id).disabled=!on});
+  if(act!==$("bPx"))$("bPx").value=b.px>0?b.px:"";if(act!==$("bK"))$("bK").value=b.k>0?b.k:"";if(act!==$("bExp"))$("bExp").value=b.exp||"";
+  const m=boughtMatch(),f=boughtFor();
+  $("bNote").innerHTML=!on?"Tick it to enter the price you paid. It's saved for "+esc(S.ticker||"this symbol")+(basisDb?" in your account.":" in this browser."):
+    m?`Cost, break-even and profit/loss use your price, $${fn(m.px)} (${fm(m.px*100*S.contracts)} for ${S.contracts} contract${S.contracts>1?"s":""}). Values after today use today's volatility.`:
+    f?`Your bought price is for the $${fn(f.k,f.k%1?2:0)} call, ${esc(fdate(f.exp))}. The strike or expiry on screen is different, so today's market price is used. <button type="button" id="bGo" style="min-height:30px;padding:2px 10px">Show my option</button>`:
+    "Enter the price, strike and expiry to use it.";
+  const g=$("bGo");if(g)g.onclick=boughtShow;
+}
+function boughtShow(){const b=boughtFor();if(!b)return;lslPend={sym:S.ticker,k:b.k,exp:b.exp};if(S.ticker===dataTicker()&&!refreshing)lslApply()}
+function boughtInput(id,e){
+  const t=S.ticker;if(!t)return;const b=S.bought[t]=S.bought[t]||{};
+  if(id==="bOn"){if(e.type!=="change")return;b.on=$("bOn").checked;
+    if(b.on&&!(b.px>0)){const r=S.strikes[0];b.k=r.strike;b.exp=S.expiry;b.px=r.mid}}   // first tick: start from what is on screen
+  else if(e.type==="change"){const v=$(id).value;if(id==="bPx")b.px=num(v);if(id==="bK")b.k=num(v);if(id==="bExp")b.exp=v||null}
+  else return;
+  save();basisSave();
+  const f=boughtFor();
+  if(f&&(Math.abs(S.strikes[0].strike-f.k)>0.001||S.expiry!==f.exp)&&(id==="bOn"||id==="bK"||id==="bExp"))boughtShow();
+  else{autofill(0);if(!S.exitManual){const bm=beMid();if(bm){S.exits[0]=Math.round(bm);$("x0").value=S.exits[0]}}derived();schedule()}
+  boughtSync();
+}
 $("lslOpen").onclick=lslOpen;
 $("lslClose").onclick=lslClose;
 $("lslOv").addEventListener("click",e=>{if(e.target===$("lslOv"))lslClose()});
@@ -2704,7 +2744,7 @@ document.addEventListener("keydown",e=>{if(e.key==="Escape"&&!$("lslOv").hidden)
 setInterval(()=>{if(lslRun.phase==="running"&&!$("lslOv").hidden)lslRender()},1000);
 
 /* ---------- saved tickers for the LEAP and covered call tabs ---------- */
-function basisSave(){if(basisDb)basisDb.set({map:S.basis,shares:S.shares,strikes:S.ccK,updated:new Date().toISOString()}).catch(()=>{})}
+function basisSave(){if(basisDb)basisDb.set({map:S.basis,shares:S.shares,strikes:S.ccK,bought:S.bought,updated:new Date().toISOString()}).catch(()=>{})}
 function favSave(){
   try{localStorage.setItem(KEY+"-favs",JSON.stringify(S.favs))}catch(e){}
   if(favDb)favDb.set({leap:S.favs.leap,cc:S.favs.cc,updated:new Date().toISOString()}).catch(()=>{});
