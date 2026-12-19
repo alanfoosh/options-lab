@@ -184,7 +184,8 @@ const get=k=>{try{return localStorage.getItem(k)}catch(e){return null}},set=(k,v
 const del=k=>{try{localStorage.removeItem(k)}catch(e){}};
 let me=null,memKey=null;   // with a code: the key lives with the code and in memory; without: in this browser
 const OWN=()=>!!(me&&me.name==="Owner");   // the owner uses Holdings Hub's own Alpha Vantage key on this device (Admin -> Prices)
-const getKey=()=>OWN()?(get("avKey")||"").trim():me?(memKey||""):(get(LS+"-avkey")||"").trim();
+let srvKey="";   // Holdings Hub's own key, for the owner when this device has none saved
+const getKey=()=>OWN()?((get("avKey")||"").trim()||srvKey):me?(memKey||""):(get(LS+"-avkey")||"").trim();
 let keyDone;const keyReady=new Promise(r=>{keyDone=r});
 const api=(path,opt)=>fetch(path,Object.assign({},opt,{headers:Object.assign({"content-type":"application/json","x-device":get(DEV)||"","x-admin":get(ADM)||""},(opt||{}).headers)}));
 const put=async(field,value)=>{const r=await api("/api/lab/data/"+field,{method:"PUT",body:JSON.stringify({value})});if(!r.ok)throw new Error("save failed "+r.status)};
@@ -193,6 +194,7 @@ const ready=(async()=>{if(!get(DEV)&&!get(ADM))return;try{const r=await api("/ap
   if(r.status===401){if(!get(ADM))del(DEV);return}
   if(r.status===403){pausedMsg=((await r.json())||{}).error||"Your access has been paused.";return}
   if(r.ok)me=await r.json()}catch(e){}
+  if(me&&me.name==="Owner"&&!(get("avKey")||"").trim())try{const k=await api("/api/lab/avkey");if(k.ok)srvKey=((await k.json()).key||"").trim()}catch(e){}
   if(me)try{const h=await api("/api/lab/holdings");if(h.ok)hold=await h.json()}catch(e){}   // holdings in the portfolios this code sees (Holdings Hub)
 })();
 __MCP__
@@ -215,7 +217,7 @@ function showAcct(){placeAcct();
   const k=getKey();
   if(OWN()){   // no key or rate boxes: Holdings Hub's key, 75 calls a minute
     $("avKey").closest(".grid2").hidden=true;$("avSave").hidden=true;
-    $("avNote").innerHTML=k?"Uses the Alpha Vantage key saved on this device in Holdings Hub (Admin → Prices).":'No Alpha Vantage key on this device. Add it in Holdings Hub: <a href="/admin">Admin → Prices</a>.';
+    $("avNote").innerHTML=k?"Uses Holdings Hub's Alpha Vantage key.":'No Alpha Vantage key found. Add it in Holdings Hub: <a href="/admin">Admin → Prices</a>.';
     return;
   }
   $("avNote").textContent=k?"Key saved"+(me?" with your invite code (not in this browser).":" in this browser (enter your invite code to keep it with your code instead)."):"Needed for live data. Premium keys include end-of-day options.";
