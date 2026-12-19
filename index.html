@@ -239,7 +239,7 @@ footer{margin-top:22px;color:var(--muted);font-size:12px;max-width:90ch}
 </section>
 
 
-<div class="stack" id="setTab" hidden><div id="setSlot"></div><p class="hint" id="setNote">Sign in with the Account box at the top of the page. Once you are signed in, it moves here.</p><p class="hint" id="appVer" style="margin:12px 2px 0">Options Scenario Lab, version 61 (built 2026-12-19)</p></div>
+<div class="stack" id="setTab" hidden><div id="setSlot"></div><p class="hint" id="setNote">Sign in with the Account box at the top of the page. Once you are signed in, it moves here.</p><p class="hint" id="appVer" style="margin:12px 2px 0">Options Scenario Lab, version 62 (built 2026-12-19)</p></div>
 <div class="stack" id="leapTab">
 <section class="panel" aria-label="Shortlist LEAP candidates"><div class="btnrow" style="align-items:center"><button type="button" class="primary" id="lslOpen">Shortlist LEAP candidates</button><span class="hint" style="margin:0;flex:1;min-width:200px">Finds stocks above their 200-day average that have pulled back, then picks a LEAP call within your budget.</span></div></section>
 <section class="panel pick" aria-label="LEAP and strikes">
@@ -286,7 +286,7 @@ footer{margin-top:22px;color:var(--muted);font-size:12px;max-width:90ch}
   <div class="xrow"><label class="xl" for="xs0">Exit 1</label><div class="trk" id="xw0"><input type="range" id="xs0" step="1" aria-label="Exit 1 price slider"><div class="ticks" id="xt0" aria-hidden="true"></div></div><input type="number" id="x0" inputmode="decimal" step="1" min="1" aria-label="Exit 1 price in dollars"></div>
   <div class="xrow"><label class="xl" for="xs1">Exit 2</label><div class="trk" id="xw1"><input type="range" id="xs1" step="1" aria-label="Exit 2 price slider"><div class="ticks" id="xt1" aria-hidden="true"></div></div><input type="number" id="x1" inputmode="decimal" step="1" min="1" aria-label="Exit 2 price in dollars"></div>
   <div class="xrow"><label class="xl" for="xs2">Exit 3</label><div class="trk" id="xw2"><input type="range" id="xs2" step="1" aria-label="Exit 3 price slider"><div class="ticks" id="xt2" aria-hidden="true"></div></div><input type="number" id="x2" inputmode="decimal" step="1" min="1" aria-label="Exit 3 price in dollars"></div>
-  <div style="display:flex;flex-wrap:wrap;gap:4px 16px;margin-top:6px"><span class="hint" style="margin:0">Show:</span><label class="chk"><input type="checkbox" id="xo1"> Exit 2</label><label class="chk"><input type="checkbox" id="xo2"> Exit 3</label></div>
+  <div style="display:flex;flex-wrap:wrap;gap:4px 16px;margin-top:6px"><span class="hint" style="margin:0">Show:</span><label class="chk"><input type="checkbox" id="xo0"> Exit 1</label><label class="chk"><input type="checkbox" id="xo1"> Exit 2</label><label class="chk"><input type="checkbox" id="xo2"> Exit 3</label></div>
   <div class="tkey" id="xKey"></div>
   <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;margin-top:8px"><button type="button" id="xReset">Reset to defaults</button><span class="hint" style="margin:0">Strike starts at the money. Exit 1 starts at the price where that strike breaks even (0% return) at the midpoint date, and follows the strike until you move it. Exits 2 and 3 start at today's upper and lower Bollinger bands (20-day average ± 2 standard deviations).</span></div>
 </section>
@@ -647,8 +647,8 @@ function exitSliders(){
   [1,2].forEach(i=>{if(S.strikes[i].on){S.strikes[i].on=false;$("on"+i).checked=false}});
   const p=S.spot,lo=Math.max(1,Math.floor(p*0.5)),top=S.high>0?S.high*1.1:p*1.5,hi=Math.ceil(Math.max(top,p*1.1));
   const r=S.strikes[0],b=beMid(),bb=bandsNow(),marks=[{k:"today",p},r&&r.strike>0?{k:"strike",p:r.strike}:null,b?{k:"be",p:b}:null,S.high>0?{k:"high",p:S.high}:null,bb?{k:"bu",p:bb.hi}:null,bb?{k:"bl",p:bb.lo}:null].filter(Boolean);
-  [0,1,2].forEach(i=>{const el=$("xs"+i),x=S.exits[i],on=i===0||S.exOn[i]!==false;el.min=lo;el.max=hi;const v=String(Math.round(x>0?x:p));if(el.value!==v)el.value=v;
-    el.disabled=!on;$("x"+i).disabled=!on;if(i)$("xo"+i).checked=on;
+  [0,1,2].forEach(i=>{const el=$("xs"+i),x=S.exits[i],on=S.exOn[i]!==false;el.min=lo;el.max=hi;const v=String(Math.round(x>0?x:p));if(el.value!==v)el.value=v;
+    el.disabled=!on;$("x"+i).disabled=!on;$("xo"+i).checked=on;
     $("xw"+i).classList.toggle("off",!(x>0)||!on);$("xt"+i).innerHTML=tickHtml(lo,hi,marks)});
   const ks=strikeList(),ke=$("ks0");ke.max=Math.max(0,ks.length-1);
   if(r&&r.strike>0){let bi=0;ks.forEach((k,i)=>{if(Math.abs(k-r.strike)<Math.abs(ks[bi]-r.strike))bi=i});if(ke.value!==String(bi))ke.value=bi;if(document.activeElement!==$("kN"))$("kN").value=r.strike}
@@ -661,7 +661,7 @@ function exitSliders(){
 function ivReadout(){
   $("shiftVal").textContent=S.ivShift?(S.ivShift>0?"+":"")+S.ivShift+"% (volatility × "+fn(1+S.ivShift/100,2)+")":"none";
   const el=$("ivRead");if(!el)return;
-  const a=activeStrikes()[0],x=S.exits.find(v=>v>0),t=totalDays(),d=Math.round(t/2);
+  const a=activeStrikes()[0],x=(exitsOn()[0]||{}).x,t=totalDays(),d=Math.round(t/2);
   if(S.tab!=="leap"||!a||!x){el.textContent="";return}
   const r=a.r,now=retAt(r,x,d,t),sv=S.ivShift;S.ivShift=0;const base=retAt(r,x,d,t);S.ivShift=sv;
   el.innerHTML=`Strike ${a.i+1} ($${fn(r.strike)}) with the stock at $${fn(x)} on the midpoint date (${esc(fdate(addDays(S.dataDate,d)))}): `+(sv?`<b>${fp(base)} → ${fp(now)}</b> return.`:`<b>${fp(now)}</b> return. Move the slider to see the effect.`);
@@ -785,7 +785,7 @@ function onInput(e){
   if(id==="srOn"){S.srOn=$("srOn").checked;save();schedule();return}
   {const mm=/^xs([0-2])$/.exec(id);if(mm){const i=+mm[1],v=+e.target.value;$("x"+i).value=v;S.exits[i]=v;if(i===0)S.exitManual=true;$("xw"+i).classList.remove("off");ivReadout();if(e.type==="change")save();schedule();return}}
   if(id==="bOn"||id==="bPx"||id==="bK"||id==="bExp"){boughtInput(id,e);return}
-  if(id==="xo1"||id==="xo2"){S.exOn=S.exOn||[true,true,true];S.exOn[+id[2]]=e.target.checked;exitSliders();save();schedule();return}
+  if(id==="xo0"||id==="xo1"||id==="xo2"){S.exOn=S.exOn||[true,true,true];S.exOn[+id[2]]=e.target.checked;exitSliders();save();schedule();return}
   if(id==="ks0"){const ks=strikeList(),k=ks[+e.target.value];if(k){$("kN").value=k;setStrike(k)}if(e.type==="change")save();return}
   if(id==="kN"){const k=num(e.target.value);if(k>0)setStrike(k);if(e.type==="change")save();return}
   if(id==="x0")S.exitManual=true;
@@ -848,7 +848,7 @@ const ivx=v=>v*(1+(S.ivShift||0)/100);   // implied volatility after the volatil
 function activeStrikes(){return S.strikes.map((r,i)=>({r,i})).filter(o=>o.r.on&&o.r.strike>0&&o.r.mid>0&&o.r.iv>0)}
 const colK=i=>`var(--k${i})`;
 const colX=i=>["var(--k0)","var(--k2)","var(--k1)"][i];   // exit colours: 1 blue, 2 green, 3 orange
-function exitsOn(){S.exOn=S.exOn||[true,true,true];return S.exits.map((x,i)=>({x,i})).filter(o=>o.x>0&&(o.i===0||S.exOn[o.i]!==false))}
+function exitsOn(){S.exOn=S.exOn||[true,true,true];return S.exits.map((x,i)=>({x,i})).filter(o=>o.x>0&&S.exOn[o.i]!==false)}
 
 /* ---------- payoff view ---------- */
 function horizons(){
@@ -1018,7 +1018,7 @@ function render(){
   if(!(S.spot>0)||!act.length){
     main.innerHTML=`<div class="empty">Pick a strike with the slider above, or press Refresh to load the option chain.</div>`;$("leapTiles").innerHTML="";charts=[];return}
   if(S.view==="time"&&!exitsOn().length){
-    main.innerHTML=`<div class="empty">Set an exit price to see return over time.</div>`;$("leapTiles").innerHTML=tiles(act);charts=[];return}
+    main.innerHTML=`<div class="empty">Turn on at least one exit (the Show tick boxes above) to see return over time.</div>`;$("leapTiles").innerHTML=tiles(act);charts=[];return}
   const list=S.view==="payoff"?payoffCharts(act):timeCharts(act);
   const leapMissing=missFor("leap",S.months)?`<div class="banner bad"><b>\u274C No LEAP chain found near ${esc($("months").selectedOptions[0]?.dataset.base||S.months+" months")} for ${esc(S.ticker)}.</b> Mid prices below are model estimates, not market quotes. Try another length.</div>`:"";
   main.innerHTML=staleBanner()+leapMissing+list.map(o=>o.html).join("");$("leapTiles").innerHTML=tiles(act);
