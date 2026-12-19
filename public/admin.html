@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Options Lab admin</title>
+<style>
+body{font:15px/1.45 system-ui,-apple-system,Segoe UI,sans-serif;margin:0;padding:16px;max-width:760px;margin:auto;color:#1d1d1f;background:#fafafa}
+h1{font-size:20px}h2{font-size:16px;margin:24px 0 8px}
+input,select,button{font:inherit;padding:8px 10px;border:1px solid #ccc;border-radius:6px;background:#fff}
+button{cursor:pointer}button.primary{background:#1d4ed8;color:#fff;border-color:#1d4ed8}
+.card{background:#fff;border:1px solid #e3e3e3;border-radius:8px;padding:12px;margin:10px 0}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:6px 0}
+.muted{color:#666;font-size:13px}.err{color:#b91c1c}.ok{color:#15803d}
+code{font-size:15px;font-weight:600}
+</style></head><body>
+<h1>Options Lab admin</h1>
+<div class="card" id="keyBox">
+  <div class="row"><input type="password" id="key" placeholder="Admin key" autocomplete="off"><button class="primary" id="keyGo">Open</button></div>
+  <p class="muted">The admin key is the Cloudflare secret ADMIN_KEY. It is kept in this browser.</p>
+</div>
+<div id="main" hidden>
+  <h2>New invite code</h2>
+  <div class="card">
+    <div class="row"><input id="nName" placeholder="Name"><select id="nMax"><option value="1">1 device</option><option value="2">2 devices</option><option value="3">3 devices</option></select><input id="nCode" placeholder="Own code (optional)" style="width:170px"><button class="primary" id="nGo">Create</button></div>
+    <div class="row"><input id="nToken" placeholder="Migration token from the old app (optional)" style="flex:1"></div>
+    <p class="muted" id="nMsg">A migration token copies that person's saved data (key, tickers, watch list, cost basis, bought options) from the GitHub Pages version.</p>
+  </div>
+  <h2>Codes</h2>
+  <div id="list"></div>
+  <p class="muted"><button id="signout">Forget admin key on this browser</button></p>
+</div>
+<script>
+const $=id=>document.getElementById(id);
+const store={get:k=>{try{return localStorage.getItem(k)}catch(e){return null}},set:(k,v)=>{try{v==null?localStorage.removeItem(k):localStorage.setItem(k,v)}catch(e){}}};
+async function call(action,b){
+  const r=await fetch('/api/admin/'+action,{method:'POST',headers:{'content-type':'application/json','x-admin':store.get('olAdmin')||''},body:JSON.stringify(b||{})});
+  const j=await r.json().catch(()=>({}));
+  if(r.status===403){store.set('olAdmin',null);show();throw new Error('Wrong admin key.')}
+  if(!r.ok)throw new Error(j.error||('HTTP '+r.status));
+  return j;
+}
+const when=t=>t?new Date(t).toLocaleString():'never';
+function el(tag,props,...kids){const e=document.createElement(tag);Object.assign(e,props||{});kids.forEach(k=>e.append(k));return e}
+async function load(){
+  const {invites}=await call('list');
+  const list=$('list');list.replaceChildren();
+  if(!invites.length)list.append(el('p',{className:'muted',textContent:'No codes yet.'}));
+  for(const inv of invites){
+    const msg=el('span',{className:'muted'});
+    const act=(label,action,extra,confirmText)=>el('button',{textContent:label,onclick:async()=>{if(confirmText&&!confirm(confirmText))return;try{await call(action,Object.assign({code:inv.code},extra||{}));load()}catch(e){msg.className='err';msg.textContent=e.message}}});
+    const link=location.origin+'/?invite='+encodeURIComponent(inv.code);
+    const tok=el('input',{placeholder:'Migration token',style:'flex:1'});
+    const card=el('div',{className:'card'},
+      el('div',{className:'row'},el('strong',{textContent:inv.name}),el('code',{textContent:inv.code}),el('span',{className:'muted',textContent:(inv.paused?'Paused · ':'')+inv.devices.length+' of '+inv.max+' device(s)'})),
+      el('div',{className:'muted',textContent:'Invite link: '+link}),
+      el('div',{className:'muted',textContent:inv.hasData?('Saved data, last changed '+when(inv.updated)+(inv.imported?(' · imported from the old app ('+(inv.imported.from||'')+') '+when(inv.imported.at)):'')):'No saved data yet.'}),
+      ...inv.devices.map(d=>el('div',{className:'row'},el('span',{textContent:(d.label||d.type||'Device')+' · added '+when(d.added)+' · last seen '+when(d.seen)}),act('Remove device','remove-device',{id:d.id},'Remove this device? It will need the code again.'))),
+      el('div',{className:'row'},tok,el('button',{textContent:'Import from old app',onclick:async()=>{try{const r=await call('import',{code:inv.code,token:tok.value});msg.className='ok';msg.textContent='Imported '+(r.email||'')+': '+r.fields.join(', ');tok.value='';setTimeout(load,1500)}catch(e){msg.className='err';msg.textContent=e.message}}})),
+      el('div',{className:'row'},inv.paused?act('Resume','resume'):act('Pause','pause'),act('Cancel code','cancel',null,'Cancel '+inv.code+'? Its devices lose access and its saved data is deleted.'),msg));
+    list.append(card);
+  }
+}
+$('nGo').onclick=async()=>{
+  const m=$('nMsg');
+  try{const r=await call('create',{name:$('nName').value,max:$('nMax').value,code:$('nCode').value});
+    let t='Created '+r.code+' for '+r.name+'.';
+    if($('nToken').value.trim()){const i=await call('import',{code:r.code,token:$('nToken').value});t+=' Imported '+(i.email||'')+': '+i.fields.join(', ')+'.'}
+    m.className='ok';m.textContent=t;$('nName').value=$('nCode').value=$('nToken').value='';load();
+  }catch(e){m.className='err';m.textContent=e.message;load()}
+};
+function show(){const has=!!store.get('olAdmin');$('keyBox').hidden=has;$('main').hidden=!has;if(has)load().catch(e=>{$('list').textContent=e.message})}
+$('keyGo').onclick=()=>{store.set('olAdmin',$('key').value.trim());show()};
+$('signout').onclick=()=>{store.set('olAdmin',null);show()};
+show();
+</script>
+</body></html>
