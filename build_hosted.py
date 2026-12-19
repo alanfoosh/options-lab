@@ -183,7 +183,8 @@ const $=id=>document.getElementById(id);
 const get=k=>{try{return localStorage.getItem(k)}catch(e){return null}},set=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}};
 const del=k=>{try{localStorage.removeItem(k)}catch(e){}};
 let me=null,memKey=null;   // with a code: the key lives with the code and in memory; without: in this browser
-const getKey=()=>me?(memKey||""):(get(LS+"-avkey")||"").trim();
+const OWN=()=>!!(me&&me.name==="Owner");   // the owner uses Holdings Hub's own Alpha Vantage key on this device (Admin -> Prices)
+const getKey=()=>OWN()?(get("avKey")||"").trim():me?(memKey||""):(get(LS+"-avkey")||"").trim();
 let keyDone;const keyReady=new Promise(r=>{keyDone=r});
 const api=(path,opt)=>fetch(path,Object.assign({},opt,{headers:Object.assign({"content-type":"application/json","x-device":get(DEV)||"","x-admin":get(ADM)||""},(opt||{}).headers)}));
 const put=async(field,value)=>{const r=await api("/api/lab/data/"+field,{method:"PUT",body:JSON.stringify({value})});if(!r.ok)throw new Error("save failed "+r.status)};
@@ -212,10 +213,15 @@ function showAcct(){placeAcct();
   if(me)$("acWho").textContent=me.name==="Owner"?"Signed in as the owner (admin key).":"Signed in with "+me.name+"'s invite code.";
   if(pausedMsg)note(pausedMsg);
   const k=getKey();
+  if(OWN()){   // no key or rate boxes: Holdings Hub's key, 75 calls a minute
+    $("avKey").closest(".grid2").hidden=true;$("avSave").hidden=true;
+    $("avNote").innerHTML=k?"Uses the Alpha Vantage key saved on this device in Holdings Hub (Admin → Prices).":'No Alpha Vantage key on this device. Add it in Holdings Hub: <a href="/admin">Admin → Prices</a>.';
+    return;
+  }
   $("avNote").textContent=k?"Key saved"+(me?" with your invite code (not in this browser).":" in this browser (enter your invite code to keep it with your code instead)."):"Needed for live data. Premium keys include end-of-day options.";
 }
 async function keySync(){ // with a code: the code's copy is used; a key only in this browser is moved up and removed from the browser
-  if(me){
+  if(me&&!OWN()){
     try{const remote=me.data.av_key,local=(get(LS+"-avkey")||"").trim();
       if(remote)memKey=remote;
       else if(local){await put("av_key",local);memKey=local;me.data.av_key=local}
@@ -252,7 +258,12 @@ showAcct();
 '''
     # same Alpha Vantage code as the Supabase version
     mcp_part=shim_sb[shim_sb.index('/* ----- Alpha Vantage'):shim_sb.index('/* ----- per-user saved data')]
-    shim=shim.replace('__MCP__',mcp_part)
+    mcp_part=mcp_part.replace('let r;try{r=await fetch("https://www.alphavantage.co/query?"','await avGap();let r;try{r=await fetch("https://www.alphavantage.co/query?"',1)
+    assert 'await avGap()' in mcp_part
+    shim=shim.replace('__MCP__','''// Calls at least 0.85s apart, shared with Holdings Hub's price fetch on this device (localStorage avLastCall, which
+// Holdings Hub spaces 1.5s from), so with one key the two together stay under 75 a minute.
+const avGap=async()=>{for(;;){const w=(+get("avLastCall")||0)+850-Date.now();if(w<=0)break;await new Promise(r=>setTimeout(r,w))}set("avLastCall",String(Date.now()))};
+'''+mcp_part)
 
 m=re.search(r'<script>\n\(function\(\)\{\n"use strict";',s)
 assert m,"main script not found"
