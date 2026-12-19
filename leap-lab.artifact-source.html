@@ -356,7 +356,7 @@ footer{margin-top:22px;color:var(--muted);font-size:12px;max-width:90ch}
         <label class="f">LEAP contracts<input type="number" id="contracts" inputmode="numeric" step="1" min="1"></label>
         <label class="f">Risk-free rate (%)<input type="number" id="rate" inputmode="decimal" step="0.1"></label>
       </div>
-      <p class="hint">The rate is the risk-free rate used in the option pricing model (what cash earns), not a borrowing cost. It has a small effect; 0 is the default.</p>
+      <p class="hint" id="rateNote">The rate is the risk-free rate used in the option pricing model (what cash earns), not a borrowing cost. The default is 3.8878%, the rate Moomoo's option calculator uses, so values here match its what-if. Type over it to use your own; clear the box to go back to the default.</p>
       <label class="f" style="margin-top:10px">Volatility change: <b id="shiftVal" style="color:var(--ink)"></b>
         <input type="range" id="ivShift" min="-50" max="50" step="5"></label>
       <div id="ivRead" style="font-size:14px;margin-top:4px;line-height:1.45"></div>
@@ -436,7 +436,7 @@ const KEY="leap-lab-v2";
 const DEF=()=>({
   ticker:"CRWD",spot:227.37,dataDate:"2026-10-20",high:286.99,
   months:12,expiry:"2027-09-17",expVerified:"seed",
-  contracts:1,rate:0,ivShift:0,view:"payoff",
+  contracts:1,rate:3.8878,ivShift:0,view:"payoff",
   strikes:[
     {on:true,strike:230,mid:52.33,iv:59.05,src:"seed",atm:true,delta:0.627,bid:48,ask:56.65,oi:195},
     {on:false,strike:200,mid:null,iv:null,src:"",atm:false},
@@ -453,6 +453,7 @@ let S=DEF();
 try{const raw=localStorage.getItem(KEY);if(raw){const o=JSON.parse(raw);if(o&&o.strikes&&o.strikes.length===3)S=Object.assign(DEF(),o)}}catch(e){}
 try{const tk=localStorage.getItem(KEY+"-ticker");if(tk)S.ticker=tk}catch(e){}
 S.put=Object.assign({tickers:[S.ticker||"CRWD"],days:30,maxAssign:20,hideThin:false,sort:{col:"ann",dir:-1},open:null,picks:{}},S.put||{});try{const wl=JSON.parse(localStorage.getItem(KEY+"-watch")||"null");if(Array.isArray(wl)&&wl.length)S.put.tickers=wl}catch(e){}
+if(!S.rateSrc){S.rateSrc="auto";S.rate=3.8878}   // v56: default rate 3.8878% (was 0%) unless typed
 S.lsl=Object.assign({months:12,dLo:0.6,dHi:0.8,maxCost:3500,lo:0,hi:50,trend:true,qual:false,minVol:50,cap:40,extra:""},S.lsl||{});
 S.sl=Object.assign({maxPrice:250,minRet:1.5,lo:15,hi:35,extra:"",minVol:50},S.sl||{});
 if(S.sl.v!==2){S.sl.v=2;S.sl.maxPrice=250}   // one-time: the default stock price limit moved from $100 to $250
@@ -656,6 +657,7 @@ function onInput(e){
   if(id==="ks0"){const ks=strikeList(),k=ks[+e.target.value];if(k){$("kN").value=k;setStrike(k)}if(e.type==="change")save();return}
   if(id==="kN"){const k=num(e.target.value);if(k>0)setStrike(k);if(e.type==="change")save();return}
   if(id==="x0")S.exitManual=true;
+  if(id==="rate"&&e.type==="change"){if($("rate").value.trim()===""){S.rateSrc="auto";$("rate").value=S.rate;rateAuto(true)}else S.rateSrc="typed"}
   if(id==="ivShift"){S.ivShift=+e.target.value||0;ivReadout();if(e.type==="change"){derived();save()}schedule();return}
   if(id==="ticker"&&e.type==="change"&&S.loaded&&$("ticker").value.trim().toUpperCase()!==S.loaded.ticker)chain=[];
   if(id==="ticker"&&e.type==="change"){const t=($("ticker").value||"").trim().toUpperCase();if(!S.loaded||t!==S.loaded.ticker)ccChain=[];S.ticker=t;ccSync()}
@@ -681,7 +683,7 @@ function onInput(e){
     S.strikes.forEach((r,i)=>{if(r.src&&r.src.startsWith("model"))autofill(i)});
     S.cc.strikes.forEach((r,i)=>{if(r.src&&r.src.startsWith("model"))ccFill(i)});
     S.strikes.forEach((r,i)=>{$("m"+i).value=r.mid??"";$("v"+i).value=r.iv??""});
-    S.cc.strikes.forEach((r,i)=>{$("ccM"+i).value=r.mid??"";$("ccV"+i).value=r.iv??""});
+    S.cc.strikes.forEach((r,i)=>{const a=$("ccM"+i),b=$("ccV"+i);if(a)a.value=r.mid??"";if(b)b.value=r.iv??""});
   }
   S.strikes.forEach((r,i)=>{
     r.on=$("on"+i).checked;
@@ -1032,6 +1034,12 @@ async function leapRefetch(){ // after a new LEAP length or expiry: fetch only t
   }catch(e){setStatus(errMsg(e),"err")}
   finally{$("expiry").dataset.manual="";syncInputs();save();schedule()}
 }
+const RATE_DEFAULT=3.8878;   // Alan's choice (2026-12-19): the rate Moomoo's option calculator uses
+function rateAuto(rerender){ // the default rate, unless you typed your own
+  if(S.rateSrc!=="auto")return;
+  if(S.rate!==RATE_DEFAULT){S.rate=RATE_DEFAULT;$("rate").value=RATE_DEFAULT;
+    S.strikes.forEach((r,i)=>{if(r.on&&r.src!=="chain")autofill(i)});derived();save();if(rerender)schedule()}
+}
 async function refresh(force){force=force===true;
   if(!mcp){mcp=await claude.use("mcp").catch(()=>null)}
   if(!mcp){setStatus("Live refresh isn't available in this view. Open the page in claude.ai with your Alpha Vantage connector, or type the numbers in by hand.","err");return}
@@ -1039,6 +1047,7 @@ async function refresh(force){force=force===true;
   if(refreshing){refreshAgain=true;return}refreshing=true;refreshAgain=false;const used0=avTotal;greeksModel=false;
   $("refresh").disabled=true;
   try{
+    rateAuto(false);
     let ts=null,highNote="";
     const snap=tcache[sym],fresh=!force&&tcFresh(snap);
     let dates,closeOn,newHigh=null;
