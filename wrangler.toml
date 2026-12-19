@@ -1,0 +1,27 @@
+name = "options-lab"
+main = "src/worker.js"
+compatibility_date = "2026-11-01"
+
+# The pages (public/) are static; /api/* goes to the Worker, which checks the device's invite code
+# (or the admin key) and keeps each code's saved data.
+# The root index.html is the GitHub Pages version (Supabase sign-in) and is not part of the Worker.
+[assets]
+directory = "./public"
+binding = "ASSETS"
+run_worker_first = ["/api/*"]
+
+# Invite codes, devices and each code's saved data. With no id, Cloudflare creates the
+# namespace on the first deploy. If a deploy says otherwise, create a KV namespace named
+# "options-lab" in the dashboard and put its ID here (an ID, not a secret).
+[[kv_namespaces]]
+binding = "OL"
+
+# Used only by Admin -> Import from the old app. The publishable key is public (it is in the old page too).
+[vars]
+SUPABASE_URL = "https://zngsukxhmfqacwzvzvnt.supabase.co"
+SUPABASE_KEY = "sb_publishable_5d-c0IOZGajoHC93Cc5AQg_nzVuF8mP"
+
+# Secret (never in this file), set in the Cloudflare dashboard (Worker > Settings > Variables and Secrets,
+# type Secret) or with `npx wrangler secret put ADMIN_KEY`:
+#   ADMIN_KEY   at least 12 characters; unlocks /admin.html
+# For local testing put it in .dev.vars (git-ignored).

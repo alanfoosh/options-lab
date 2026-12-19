@@ -1,12 +1,15 @@
 #!/usr/bin/env python3
 """Build the standalone hosted page (index.html) from the claude.ai artifact source (leap-lab.html).
 Usage: python3 build_hosted.py leap-lab.html index.html [version number, matches the artifact version]
+       python3 build_hosted.py --worker leap-lab.html public/index.html [version]   (Cloudflare Worker version, invite codes)
 The artifact page talks to claude.ai's runtime (window.claude); the hosted page gets a small shim that
 provides the same calls: Alpha Vantage over its web API with the user's own key, per-user saved data in Supabase,
 and file downloads. The main page code is left untouched apart from a few text replacements below."""
 import sys,re
-src,dst=sys.argv[1],sys.argv[2]
-VERSION=sys.argv[3] if len(sys.argv)>3 else '30'
+WORKER='--worker' in sys.argv          # Cloudflare Worker version (invite codes); otherwise GitHub Pages version (Supabase)
+args=[a for a in sys.argv[1:] if a!='--worker']
+src,dst=args[0],args[1]
+VERSION=args[2] if len(args)>2 else '30'
 import datetime
 BUILT=datetime.date.today().isoformat()
 s=open(src,encoding='utf8').read()
@@ -153,11 +156,109 @@ showAcct();
 </script>
 '''.replace("__SB_URL__",SB_URL).replace("__SB_KEY__",SB_KEY)
 
+shim_sb=shim
+if WORKER:
+    account_w='''
+<section class="panel" id="acct" aria-label="Account and Alpha Vantage key">
+  <div style="font-weight:600;margin-bottom:8px">Account</div>
+  <div class="grid2">
+    <label class="f">Your Alpha Vantage key<input type="password" id="avKey" autocomplete="off" spellcheck="false" placeholder="paste your key"></label>
+    <label class="f">Calls per minute your key allows<select id="avRate"><option value="5">5 (free key)</option><option value="75">75 (premium)</option><option value="150">150</option><option value="300">300</option><option value="600">600</option><option value="1200">1200</option></select></label>
+  </div>
+  <div class="btnrow" style="margin-top:8px"><button type="button" id="avSave">Save key</button><span class="hint" id="avNote" style="align-self:center;margin:0"></span></div>
+  <div id="acctOut" style="margin-top:12px">
+    <label class="f">Invite code<input type="text" id="acCode" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="e.g. K7QM-3PXD"></label>
+    <div class="btnrow" style="margin-top:8px"><button type="button" class="primary" id="acIn">Use code</button></div>
+  </div>
+  <div id="acctIn" hidden style="margin-top:12px"><span id="acWho"></span> <button type="button" id="acOut" style="margin-left:8px">Sign out on this device</button></div>
+  <p class="hint" id="acMsg">Enter your invite code to keep your watch list, saved tickers, cost basis and Alpha Vantage key with your code, on any device it is used on. Without a code everything stays in this browser. Signing out clears this browser's copy and frees the code for another device; your saved data stays with the code.</p>
+</section>
+'''
+    s=s.replace(account,account_w,1)
+    shim=r'''<script>
+/* Hosted-page shim (Cloudflare Worker version): gives the page the same window.claude calls the claude.ai artifact runtime provides. */
+(function(){
+const LS="leap-lab-v2",DEV="ol-device";
+const $=id=>document.getElementById(id);
+const get=k=>{try{return localStorage.getItem(k)}catch(e){return null}},set=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}};
+const del=k=>{try{localStorage.removeItem(k)}catch(e){}};
+let me=null,memKey=null;   // with a code: the key lives with the code and in memory; without: in this browser
+const getKey=()=>me?(memKey||""):(get(LS+"-avkey")||"").trim();
+let keyDone;const keyReady=new Promise(r=>{keyDone=r});
+const api=(path,opt)=>fetch(path,Object.assign({},opt,{headers:Object.assign({"content-type":"application/json","x-device":get(DEV)||""},(opt||{}).headers)}));
+const put=async(field,value)=>{const r=await api("/api/data/"+field,{method:"PUT",body:JSON.stringify({value})});if(!r.ok)throw new Error("save failed "+r.status)};
+let pausedMsg="";
+const ready=(async()=>{if(!get(DEV))return;try{const r=await api("/api/me");
+  if(r.status===401){del(DEV);return}
+  if(r.status===403){pausedMsg=((await r.json())||{}).error||"Your access has been paused.";return}
+  if(r.ok)me=await r.json()}catch(e){}})();
+__MCP__
+const COL={favorites:"favs",putWatch:"put_watch",costBasis:"cost_basis"};
+const db={collection:()=>({doc:name=>({
+  async get(){const v=me&&me.data[COL[name]];return {exists:v!=null,data:()=>v}},
+  async set(obj){await put(COL[name],obj);me.data[COL[name]]=obj}
+})})};
+const user={id:async()=>me&&("code:"+me.name)};
+const dl={async save({filename,data}){const b=data instanceof Blob?data:new Blob([data],{type:"text/csv"});const a=document.createElement("a");a.href=URL.createObjectURL(b);a.download=filename;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000)}};
+window.claude={use:async n=>{await ready;return n==="mcp"?mcp:n==="downloads"?dl:(n==="db"&&me)?db:(n==="user"&&me)?user:null}};
+
+/* ----- account box ----- */
+const note=t=>{$("acMsg").textContent=t};
+function placeAcct(){const a=$("acct"),slot=$("setSlot");if(me){slot.appendChild(a);$("setNote").hidden=true}else $("setNote").hidden=false}
+function showAcct(){placeAcct();
+  $("acctIn").hidden=!me;$("acctOut").hidden=!!me;
+  if(me)$("acWho").textContent="Signed in with "+me.name+"'s invite code.";
+  if(pausedMsg)note(pausedMsg);
+  const k=getKey();
+  $("avNote").textContent=k?"Key saved"+(me?" with your invite code (not in this browser).":" in this browser (enter your invite code to keep it with your code instead)."):"Needed for live data. Premium keys include end-of-day options.";
+}
+async function keySync(){ // with a code: the code's copy is used; a key only in this browser is moved up and removed from the browser
+  if(me){
+    try{const remote=me.data.av_key,local=(get(LS+"-avkey")||"").trim();
+      if(remote)memKey=remote;
+      else if(local){await put("av_key",local);memKey=local;me.data.av_key=local}
+      if(memKey)del(LS+"-avkey");
+    }catch(e){}
+  }
+  keyDone();$("avKey").value=getKey();showAcct();
+}
+$("avKey").value=get(LS+"-avkey")||"";
+$("avRate").value=get(LS+"-avrate")||"75";
+$("avRate").onchange=()=>{set(LS+"-avrate",$("avRate").value);location.reload()};
+$("avSave").onclick=async()=>{
+  const k=$("avKey").value.trim();
+  if(me){try{await put("av_key",k||null);memKey=k;me.data.av_key=k||null;del(LS+"-avkey")}catch(e){note("Couldn't save the key with your code. Try again.");return}}
+  else set(LS+"-avkey",k);
+  showAcct();
+};
+async function useCode(code){
+  if(!code){note("Enter your invite code.");return}
+  try{const r=await fetch("/api/redeem",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({code})});
+    const b=await r.json().catch(()=>({}));
+    if(!r.ok||!b.token){note(b.error||"That code didn't work. Try again.");return}
+    set(DEV,b.token);location.reload();
+  }catch(e){note("Couldn't reach the server. Check your connection.")}
+}
+$("acIn").onclick=()=>useCode($("acCode").value.trim());
+$("acCode").onkeydown=e=>{if(e.key==="Enter")useCode($("acCode").value.trim())};
+$("acOut").onclick=async()=>{try{await api("/api/signout",{method:"POST"})}catch(e){}del(DEV);try{Object.keys(localStorage).filter(k=>k.indexOf(LS)===0).forEach(k=>localStorage.removeItem(k))}catch(e){}location.reload()};
+const invite=new URLSearchParams(location.search).get("invite");
+if(invite&&!get(DEV)){history.replaceState(null,"",location.pathname);useCode(invite)}
+ready.then(()=>{keySync();window.__shimBooted=true});
+showAcct();
+})();
+</script>
+'''
+    # same Alpha Vantage code as the Supabase version
+    mcp_part=shim_sb[shim_sb.index('/* ----- Alpha Vantage'):shim_sb.index('/* ----- per-user saved data')]
+    shim=shim.replace('__MCP__',mcp_part)
+
 m=re.search(r'<script>\n\(function\(\)\{\n"use strict";',s)
 assert m,"main script not found"
-s=s[:m.start()]+'<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>\n'+shim+s[m.start():]
+lib='' if WORKER else '<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>\n'
+s=s[:m.start()]+lib+shim+s[m.start():]
 
-head='<!doctype html>\n<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><style>*,*::before,*::after{box-sizing:border-box}html,body{margin:0}body{background:var(--bg);color:var(--ink);font-family:var(--font-ui)}@media(max-width:520px){.tabs{gap:0}.tabs button{padding:10px 7px;font-size:13px;white-space:nowrap;min-width:0}}input[type=password],input[type=email]{font:500 16px var(--font-num);color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:9px 10px;min-height:42px;width:100%;min-width:0}</style>\n'
+head='<!doctype html>\n<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><style>*,*::before,*::after{box-sizing:border-box}html,body{margin:0}body{background:var(--bg);color:var(--ink);font-family:var(--font-ui)}@media(max-width:520px){.tabs{gap:0}.tabs button{padding:10px 7px;font-size:13px;white-space:nowrap;min-width:0}}input[type=password],input[type=email],#acCode{font:500 16px var(--font-num);color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:9px 10px;min-height:42px;width:100%;min-width:0}</style>\n'
 s=s.replace('__VERSION__',VERSION).replace('__BUILT__',BUILT)
 out=head+s+'\n</body></html>\n'
 open(dst,'w',encoding='utf8').write(out)
