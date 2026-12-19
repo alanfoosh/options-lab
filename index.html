@@ -105,6 +105,7 @@ footer{margin-top:22px;color:var(--muted);font-size:12px;max-width:90ch}
 .pick{display:grid;grid-template-columns:minmax(260px,1fr) minmax(0,2fr);gap:24px;align-items:start}
 .xrow{display:grid;grid-template-columns:52px 1fr 92px;gap:10px;align-items:center;margin:2px 0}
 .xrow .xl{font-weight:600;font-size:14px}
+#leapSlX .xrow{grid-template-columns:58px 1fr 92px}@media (max-width:520px){#leapSlX .xrow{grid-template-columns:52px 1fr 76px}}
 .xrow input[type=number]{min-width:0}
 .trk{position:relative;min-width:0}.trk input[type=range]{width:100%;margin:0;display:block}
 .trk.off input[type=range]{opacity:.4}
@@ -238,7 +239,7 @@ footer{margin-top:22px;color:var(--muted);font-size:12px;max-width:90ch}
 </section>
 
 
-<div class="stack" id="setTab" hidden><div id="setSlot"></div><p class="hint" id="setNote">Sign in with the Account box at the top of the page. Once you are signed in, it moves here.</p><p class="hint" id="appVer" style="margin:12px 2px 0">Options Scenario Lab, version 54 (built 2026-12-19)</p></div>
+<div class="stack" id="setTab" hidden><div id="setSlot"></div><p class="hint" id="setNote">Sign in with the Account box at the top of the page. Once you are signed in, it moves here.</p><p class="hint" id="appVer" style="margin:12px 2px 0">Options Scenario Lab, version 55 (built 2026-12-19)</p></div>
 <div class="stack" id="leapTab">
 <section class="panel" aria-label="Shortlist LEAP candidates"><div class="btnrow" style="align-items:center"><button type="button" class="primary" id="lslOpen">Shortlist LEAP candidates</button><span class="hint" style="margin:0;flex:1;min-width:200px">Finds stocks above their 200-day average that have pulled back, then picks a LEAP call within your budget.</span></div></section>
 <section class="panel pick" aria-label="LEAP and strikes">
@@ -262,7 +263,6 @@ footer{margin-top:22px;color:var(--muted);font-size:12px;max-width:90ch}
 </section>
 
 
-<div id="timeInputs" hidden><input type="number" id="x1"><input type="number" id="x2"></div>
 <div id="leapTiles"></div>
 <section class="panel" id="leapSlK" aria-label="Strike">
   <div class="xrow"><label class="xl" for="ks0">Strike</label><div class="trk"><input type="range" id="ks0" min="0" step="1" aria-label="Strike 1 slider"><div class="ticks" id="kt0" aria-hidden="true"></div></div><input type="number" id="kN" inputmode="decimal" step="any" aria-label="Strike 1 in dollars"></div>
@@ -273,10 +273,13 @@ footer{margin-top:22px;color:var(--muted);font-size:12px;max-width:90ch}
   <button type="button" id="vPayoff" aria-pressed="true">Profit/loss by price</button>
   <button type="button" id="vTime" aria-pressed="false">Return over time</button>
 </div>
-<section class="panel" id="leapSlX" aria-label="Exit price">
-  <div class="xrow"><label class="xl" for="xs0">Exit</label><div class="trk" id="xw0"><input type="range" id="xs0" step="1" aria-label="Exit price slider"><div class="ticks" id="xt0" aria-hidden="true"></div></div><input type="number" id="x0" inputmode="decimal" step="1" min="1" aria-label="Exit price in dollars"></div>
+<section class="panel" id="leapSlX" aria-label="Exit prices">
+  <div class="xrow"><label class="xl" for="xs0">Exit 1</label><div class="trk" id="xw0"><input type="range" id="xs0" step="1" aria-label="Exit 1 price slider"><div class="ticks" id="xt0" aria-hidden="true"></div></div><input type="number" id="x0" inputmode="decimal" step="1" min="1" aria-label="Exit 1 price in dollars"></div>
+  <div class="xrow"><label class="xl" for="xs1">Exit 2</label><div class="trk" id="xw1"><input type="range" id="xs1" step="1" aria-label="Exit 2 price slider"><div class="ticks" id="xt1" aria-hidden="true"></div></div><input type="number" id="x1" inputmode="decimal" step="1" min="1" aria-label="Exit 2 price in dollars"></div>
+  <div class="xrow"><label class="xl" for="xs2">Exit 3</label><div class="trk" id="xw2"><input type="range" id="xs2" step="1" aria-label="Exit 3 price slider"><div class="ticks" id="xt2" aria-hidden="true"></div></div><input type="number" id="x2" inputmode="decimal" step="1" min="1" aria-label="Exit 3 price in dollars"></div>
+  <div style="display:flex;flex-wrap:wrap;gap:4px 16px;margin-top:6px"><span class="hint" style="margin:0">Show:</span><label class="chk"><input type="checkbox" id="xo1"> Exit 2</label><label class="chk"><input type="checkbox" id="xo2"> Exit 3</label></div>
   <div class="tkey" id="xKey"></div>
-  <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;margin-top:8px"><button type="button" id="xReset">Reset to defaults</button><span class="hint" style="margin:0">Strike starts at the money. Exit starts at the price where that strike breaks even (0% return) at the midpoint date, and follows the strike until you move it.</span></div>
+  <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;margin-top:8px"><button type="button" id="xReset">Reset to defaults</button><span class="hint" style="margin:0">Strike starts at the money. Exit 1 starts at the price where that strike breaks even (0% return) at the midpoint date, and follows the strike until you move it. Exits 2 and 3 start at today's upper and lower Bollinger bands (20-day average ± 2 standard deviations).</span></div>
 </section>
 <main class="main" id="main" aria-live="off"></main>
 </div>
@@ -591,21 +594,27 @@ function fitDefaults(){
   autofill(0);
   S.exitManual=false;S.exits=defaultExits();
 }
-function defaultExits(){ // 1: 90% of the 52-week high (or +15% if that is not at least 10% above today), 2: break-even at the midpoint date, 3: 15% down
+function bandsNow(){ // today's Bollinger bands (20-day average +/- 2 standard deviations) from the saved price history
+  const tc=S.ticker&&tcache[S.ticker],c=tc&&tc.hist&&tc.hist.c;if(!c||c.length<20)return null;
+  const w=c.slice(-20),m=w.reduce((a,b)=>a+b,0)/20,sd=Math.sqrt(w.reduce((a,b)=>a+(b-m)*(b-m),0)/20);
+  return sd>0?{lo:m-2*sd,mid:m,hi:m+2*sd}:null;
+}
+function defaultExits(){ // 1: break-even at the midpoint date (else 90% of the 52-week high, or +15%), 2: upper Bollinger band, 3: lower Bollinger band
   const p=S.spot,h=S.high>0?S.high*0.9:0,up=Math.round(h>=p*1.10?h:p*1.15);
   const r=S.strikes[0],T=totalDays()/2/365;let be=null;
   if(r&&r.strike>0&&r.mid>0&&r.iv>0){
     const f=x=>bs(x,r.strike,T,r.iv/100,S.rate/100)-r.mid;let lo=0.01,hi=Math.max(p,r.strike)*4;
     if(f(hi)>0){for(let k=0;k<80;k++){const m=(lo+hi)/2;if(f(m)>0)hi=m;else lo=m}be=Math.round(hi)}
   }
-  return [be||up,null,null];
+  const bb=bandsNow();
+  return [be||up,Math.round(bb?bb.hi:p*1.1),Math.max(1,Math.round(bb?bb.lo:p*0.9))];
 }
 function beMid(){ // stock price where strike 1 is worth what was paid, halfway to expiry
   const r=S.strikes[0],T=totalDays()/2/365;if(!(r&&r.strike>0&&r.mid>0&&r.iv>0))return null;
   const f=x=>bs(x,r.strike,T,ivx(r.iv)/100,S.rate/100)-r.mid;let lo=0.01,hi=Math.max(S.spot,r.strike)*4;if(f(hi)<=0)return null;
   for(let k=0;k<80;k++){const m=(lo+hi)/2;if(f(m)>0)hi=m;else lo=m}return hi;
 }
-const TK={today:["var(--ink)","Today"],strike:["var(--loss)","Strike"],be:["var(--gain)","Break-even"],high:["var(--k1)","52-week high"],basis:["var(--k2)","Cost basis"]};
+const TK={bu:["var(--lvl)","Upper band"],bl:["var(--lvl)","Lower band"],today:["var(--ink)","Today"],strike:["var(--loss)","Strike"],be:["var(--gain)","Break-even"],high:["var(--k1)","52-week high"],basis:["var(--k2)","Cost basis"]};
 function tickHtml(lo,hi,marks){return marks.filter(m=>m.p>=lo&&m.p<=hi).map(m=>`<i style="left:${((m.p-lo)/(hi-lo)*100).toFixed(2)}%;background:${TK[m.k][0]}" title="${TK[m.k][1]} $${fn(m.p)}"></i>`).join("")}
 function tickKey(marks){const seen={};return marks.filter(m=>m.p>0&&!seen[m.k]&&(seen[m.k]=1)).map(m=>`<span style="--c:${TK[m.k][0]}">${TK[m.k][1]} $${fn(m.p,m.p<20?2:0)}</span>`).join("")}
 function strikeList(){
@@ -616,25 +625,27 @@ function strikeList(){
 function setStrike(k){
   const r=S.strikes[0];r.on=true;r.strike=k;r.atm=false;autofill(0);
   $("on0").checked=true;$("k0").value=k;$("m0").value=r.mid??"";$("v0").value=r.iv??"";$("atm0").checked=false;
-  if(!S.exitManual){const b=beMid();if(b){S.exits=[Math.round(b),null,null];$("x0").value=S.exits[0]}}
+  if(!S.exitManual){const b=beMid();if(b){S.exits[0]=Math.round(b);$("x0").value=S.exits[0]}}
   derived();schedule();
 }
 function exitSliders(){
   if(!(S.spot>0)||!$("xs0"))return;
   if(S.exitManual===undefined){S.exitManual=false;try{S.exits=defaultExits()}catch(e){}$("x0").value=S.exits[0]??""}
-  if(S.exits[1]!=null||S.exits[2]!=null)S.exits=[S.exits[0],null,null];
+  S.exOn=S.exOn||[true,true,true];
+  if(!S.ex3){const d=defaultExits();if(!(S.exits[1]>0))S.exits[1]=d[1];if(!(S.exits[2]>0))S.exits[2]=d[2];S.ex3=1;$("x1").value=S.exits[1];$("x2").value=S.exits[2]}   // v55: exits 2 and 3 are back, starting at the Bollinger bands
   [1,2].forEach(i=>{if(S.strikes[i].on){S.strikes[i].on=false;$("on"+i).checked=false}});
   const p=S.spot,lo=Math.max(1,Math.floor(p*0.5)),top=S.high>0?S.high*1.1:p*1.5,hi=Math.ceil(Math.max(top,p*1.1));
-  const r=S.strikes[0],b=beMid(),marks=[{k:"today",p},r&&r.strike>0?{k:"strike",p:r.strike}:null,b?{k:"be",p:b}:null,S.high>0?{k:"high",p:S.high}:null].filter(Boolean);
-  const el=$("xs0"),x=S.exits[0];el.min=lo;el.max=hi;const v=String(Math.round(x>0?x:p));if(el.value!==v)el.value=v;
-  $("xw0").classList.toggle("off",!(x>0));$("xt0").innerHTML=tickHtml(lo,hi,marks);
+  const r=S.strikes[0],b=beMid(),bb=bandsNow(),marks=[{k:"today",p},r&&r.strike>0?{k:"strike",p:r.strike}:null,b?{k:"be",p:b}:null,S.high>0?{k:"high",p:S.high}:null,bb?{k:"bu",p:bb.hi}:null,bb?{k:"bl",p:bb.lo}:null].filter(Boolean);
+  [0,1,2].forEach(i=>{const el=$("xs"+i),x=S.exits[i],on=i===0||S.exOn[i]!==false;el.min=lo;el.max=hi;const v=String(Math.round(x>0?x:p));if(el.value!==v)el.value=v;
+    el.disabled=!on;$("x"+i).disabled=!on;if(i)$("xo"+i).checked=on;
+    $("xw"+i).classList.toggle("off",!(x>0)||!on);$("xt"+i).innerHTML=tickHtml(lo,hi,marks)});
   const ks=strikeList(),ke=$("ks0");ke.max=Math.max(0,ks.length-1);
   if(r&&r.strike>0){let bi=0;ks.forEach((k,i)=>{if(Math.abs(k-r.strike)<Math.abs(ks[bi]-r.strike))bi=i});if(ke.value!==String(bi))ke.value=bi;if(document.activeElement!==$("kN"))$("kN").value=r.strike}
   // the strike slider moves by listed strike, and listed strikes are unevenly spaced, so place marks by strike position, not by price
   const kIdx=x=>{if(x<=ks[0])return 0;for(let i=1;i<ks.length;i++)if(x<=ks[i])return i-1+(x-ks[i-1])/(ks[i]-ks[i-1]);return ks.length-1};
   $("kt0").innerHTML=ks.length>1?tickHtml(0,ks.length-1,[{k:"today",p:kIdx(p)}]).replace(/title="Today \$[^"]*"/,`title="Today $${fn(p)}"`):"";
   $("kKey").innerHTML=tickKey([{k:"today",p}])+(ks.length?`<span style="--c:transparent">Listed strikes $${fn(ks[0],0)} to $${fn(ks[ks.length-1],0)}</span>`:"");
-  $("xKey").innerHTML=tickKey(marks).replace("Break-even","Break-even at midpoint");
+  $("xKey").innerHTML=tickKey(marks).replace("Break-even","Break-even at midpoint")+`<span style="--c:transparent">Exit 1 <b style="color:var(--k0)">blue</b>, Exit 2 <b style="color:var(--k1)">orange</b>, Exit 3 <b style="color:var(--k2)">green</b> on the charts</span>`;
 }
 function ivReadout(){
   $("shiftVal").textContent=S.ivShift?(S.ivShift>0?"+":"")+S.ivShift+"% (volatility × "+fn(1+S.ivShift/100,2)+")":"none";
@@ -758,7 +769,8 @@ function onInput(e){
   if(/^cc/.test(id)){onCC(e);return}
   if(/^put/.test(id))return;   // the put tab has its own handlers
   if(id==="srOn"){S.srOn=$("srOn").checked;save();schedule();return}
-  if(id==="xs0"){const v=+e.target.value;$("x0").value=v;S.exits=[v,null,null];S.exitManual=true;$("xw0").classList.remove("off");ivReadout();if(e.type==="change")save();schedule();return}
+  {const mm=/^xs([0-2])$/.exec(id);if(mm){const i=+mm[1],v=+e.target.value;$("x"+i).value=v;S.exits[i]=v;if(i===0)S.exitManual=true;$("xw"+i).classList.remove("off");ivReadout();if(e.type==="change")save();schedule();return}}
+  if(id==="xo1"||id==="xo2"){S.exOn=S.exOn||[true,true,true];S.exOn[+id[2]]=e.target.checked;exitSliders();save();schedule();return}
   if(id==="ks0"){const ks=strikeList(),k=ks[+e.target.value];if(k){$("kN").value=k;setStrike(k)}if(e.type==="change")save();return}
   if(id==="kN"){const k=num(e.target.value);if(k>0)setStrike(k);if(e.type==="change")save();return}
   if(id==="x0")S.exitManual=true;
@@ -819,6 +831,7 @@ function spreadLabels(items,minGap){ // items {y}; returns adjusted y so labels 
 const ivx=v=>v*(1+(S.ivShift||0)/100);   // implied volatility after the volatility change slider
 function activeStrikes(){return S.strikes.map((r,i)=>({r,i})).filter(o=>o.r.on&&o.r.strike>0&&o.r.mid>0&&o.r.iv>0)}
 const colK=i=>`var(--k${i})`;
+function exitsOn(){S.exOn=S.exOn||[true,true,true];return S.exits.map((x,i)=>({x,i})).filter(o=>o.x>0&&(o.i===0||S.exOn[o.i]!==false))}
 
 /* ---------- payoff view ---------- */
 function horizons(){
@@ -846,7 +859,7 @@ function payoffCharts(act){
   ylo=Math.min(ylo,-maxCost)*1.2;yhi=yhi*1.06;
   const levels=S.lvlOn?S.levels.split(/[ ,]+/).map(parseFloat).filter(v=>isFinite(v)&&v>xmin&&v<xmax):[];
   return act.map(({r,i},ci)=>{
-    const W=cw(),H=W<520?Math.round(W*1.1):410,m={l:W<520?54:66,r:16,t:40,b:44},iw=W-m.l-m.r,ih=H-m.t-m.b;
+    const W=cw(),H=W<520?Math.round(W*1.1):410,m={l:W<520?54:66,r:16,t:52,b:44},iw=W-m.l-m.r,ih=H-m.t-m.b;
     const sx=x=>m.l+(x-xmin)/(xmax-xmin)*iw,sy=y=>m.t+(yhi-y)/(yhi-ylo)*ih;
     const cost=r.mid*100*n,K=r.strike;
     let g="";
@@ -859,12 +872,12 @@ function payoffCharts(act){
     // level markers
     levels.forEach(v=>{g+=`<line x1="${sx(v)}" x2="${sx(v)}" y1="${m.t}" y2="${H-m.b}" stroke="var(--lvl)" stroke-dasharray="1 5"/><text x="${sx(v)+3}" y="${H-m.b-6}" style="fill:var(--lvl)">$${v}</text>`});
     // top markers
-    const marks=[{x:spot,t:"Today $"+fn(spot,0)},{x:K,t:"Strike $"+K}];if(S.exits[0]>0)marks.push({x:S.exits[0],t:"Exit $"+fn(S.exits[0],0)});
+    const marks=[{x:spot,t:"Today $"+fn(spot,0)},{x:K,t:"Strike $"+K}];exitsOn().forEach(o=>marks.push({x:o.x,t:"Exit "+(o.i+1)+" $"+fn(o.x,0),c:colK(o.i)}));
     if(S.high)marks.push({x:S.high,t:"52-wk high $"+fn(S.high,0)});
     marks.sort((a,b)=>a.x-b.x);let lastPx=-1e9,row=0;
-    marks.forEach(mk=>{if(mk.x<xmin||mk.x>xmax)return;const px=sx(mk.x);row=(px-lastPx<92)?(row+1)%3:0;lastPx=px;
+    marks.forEach(mk=>{if(mk.x<xmin||mk.x>xmax)return;const px=sx(mk.x);row=(px-lastPx<92)?(row+1)%4:0;lastPx=px;
       const ty=m.t-6-row*0+(-0);const yy=14+row*11;
-      g+=`<line x1="${px}" x2="${px}" y1="${m.t-4}" y2="${H-m.b}" stroke="var(--stock)" stroke-dasharray="3 3"/><text x="${px}" y="${yy}" text-anchor="middle" class="lab">${esc(mk.t)}</text>`});
+      g+=`<line x1="${px}" x2="${px}" y1="${m.t-4}" y2="${H-m.b}" stroke="${mk.c||"var(--stock)"}" stroke-dasharray="3 3"/><text x="${px}" y="${yy}" text-anchor="middle" class="lab"${mk.c?` style="fill:${mk.c};font-weight:600"`:""}>${esc(mk.t)}</text>`});
     g+=`<line x1="${m.l}" x2="${W-m.r}" y1="${sy(0)}" y2="${sy(0)}" stroke="var(--zero)" stroke-width="2"/>`;
     // curves
     const pts=[];const steps=240;
@@ -906,60 +919,47 @@ function payReadout(ctx,x,el,svg){
 }
 
 /* ---------- return-over-time view ---------- */
-function timeCharts(act){
-  const t=totalDays(),half=Math.floor(t/2),n=S.contracts,spot=S.spot;
-  const exits=S.exits.filter(x=>x>0);
-  // one y-scale for every panel, in 25% steps, so a strike change shows as the lines moving rather than the axis rescaling
-  let LO=0,HI=0;
-  exits.forEach(X=>{LO=Math.min(LO,(X/spot-1)*100);HI=Math.max(HI,(X/spot-1)*100);act.forEach(({r})=>{for(let d=0;d<=t;d+=Math.max(1,Math.floor(t/120))){const v=retAt(r,X,d,t);LO=Math.min(LO,v);HI=Math.max(HI,v)}const v=retAt(r,X,t,t);LO=Math.min(LO,v);HI=Math.max(HI,v)})});
-  LO=Math.floor((LO-5)/25)*25;HI=Math.ceil((HI+5)/25)*25;
-  return exits.map((X,ci)=>{
-    const W=cw(),H=W<520?Math.round(W*1.1):420,m={l:W<520?48:62,r:W<520?56:70,t:36,b:44},iw=W-m.l-m.r,ih=H-m.t-m.b;
-    const stock=(X/spot-1)*100;
-    const series=act.map(({r})=>{const ys=[];for(let d=0;d<=t;d++)ys.push(retAt(r,X,d,t));return ys});
-    const lo=LO,hi=HI;
-    const sx=d=>m.l+d/t*iw,sy=v=>m.t+(hi-v)/(hi-lo)*ih;
-    let g="";
-    niceTicks(lo,hi,6).forEach(v=>{g+=`<line x1="${m.l}" x2="${W-m.r}" y1="${sy(v)}" y2="${sy(v)}" stroke="var(--grid)"/><text x="${m.l-8}" y="${sy(v)+4}" text-anchor="end">${v<0?"−":v>0?"+":""}${Math.abs(v).toFixed(0)}%</text>`});
-    const stepM=Math.max(1,Math.ceil(t/30.44/(W<520?4:6)));
-    for(let k=0;k*stepM*30.44<=t;k++){const d=Math.round(k*stepM*30.44);g+=`<line y1="${m.t}" y2="${H-m.b}" x1="${sx(d)}" x2="${sx(d)}" stroke="var(--grid)"/><text x="${sx(d)}" y="${H-m.b+16}" text-anchor="middle">${fmon(addDays(S.dataDate,d))}</text>`}
-    g+=`<line x1="${sx(half)}" x2="${sx(half)}" y1="${m.t-4}" y2="${H-m.b}" stroke="var(--stock)" stroke-dasharray="5 4"/><text x="${sx(half)}" y="${m.t-14}" text-anchor="middle" class="lab">Midpoint ${fdate(addDays(S.dataDate,half))}</text>`;
-    g+=`<line x1="${m.l}" x2="${W-m.r}" y1="${sy(stock)}" y2="${sy(stock)}" stroke="var(--stock)" stroke-width="1.6" stroke-dasharray="6 4"/>`;
-    g+=`<line x1="${m.l}" x2="${W-m.r}" y1="${sy(0)}" y2="${sy(0)}" stroke="var(--zero)" stroke-width="2"/>`;
-    const ends=[];
-    act.forEach(({r,i},k)=>{
-      const ys=series[k];let d="";ys.forEach((v,j)=>{d+=(j?"L":"M")+sx(j).toFixed(1)+","+sy(v).toFixed(1)});
-      g+=`<path d="${d}" fill="none" stroke="${colK(i)}" stroke-width="2.6" stroke-linejoin="round"/>`;
-      [half,t].forEach(j=>{g+=`<circle cx="${sx(j)}" cy="${sy(ys[j])}" r="4.5" fill="${colK(i)}" stroke="var(--panel)" stroke-width="1.5"/>`});
-      ends.push({y:sy(ys[t]),v:ys[t],i});
-    });
-    const mids=act.map(({i},k)=>({y:sy(series[k][half]),v:series[k][half],i}));
-    spreadLabels(mids,13).forEach(o=>{g+=`<text x="${sx(half)-8}" y="${o.y+4}" text-anchor="end" style="fill:${colK(o.i)};font-weight:600;paint-order:stroke;stroke:var(--panel);stroke-width:3px">${fp(o.v)}</text>`});
-    ends.push({y:sy(stock),v:stock,i:-1});
-    spreadLabels(ends,13).forEach(o=>{g+=`<text x="${W-m.r+8}" y="${o.y+4}" style="fill:${o.i<0?"var(--stock)":colK(o.i)};font-weight:600">${fp(o.v)}</text>`});
-    // crossovers
-    const notes=[];
-    for(let a=0;a<act.length;a++)for(let b=a+1;b<act.length;b++){
-      for(let d=1;d<=t;d++){const p=series[a][d-1]-series[b][d-1],q=series[a][d]-series[b][d];
-        if(p*q<0){g+=`<text x="${sx(d)}" y="${sy(series[a][d])+4}" text-anchor="middle" style="fill:var(--ink);font-weight:700">×</text>`;
-          notes.push(`$${act[a].r.strike} and $${act[b].r.strike} cross ${fmon(addDays(S.dataDate,d))}`);break}}}
-    g+=`<text x="${m.l+iw/2}" y="${H-4}" text-anchor="middle">Date you sell</text>`;
-    g+=`<g class="hov" style="display:none"><line y1="${m.t}" y2="${H-m.b}" stroke="var(--ink)"/>${act.map(o=>`<circle r="4.5" fill="${colK(o.i)}" stroke="var(--panel)" stroke-width="1.5"/>`).join("")}</g>`;
-    const legend=act.map(({r,i})=>`<span style="color:${colK(i)}"><i></i><span style="color:var(--muted)">$${r.strike} call (cost ${fm(r.mid*100*n)})</span></span>`).join("")+`<span style="color:var(--stock)"><i style="border-top-style:dashed"></i><span style="color:var(--muted)">Stock</span></span>`;
-    const html=`<figure class="chart" data-kind="time" data-ci="${ci}">
-      <figcaption>${esc(S.ticker)} at $${X} (${fp(stock)}) on the sale date</figcaption>
-      <div class="capsub">${notes.length?"× where lines cross: "+esc(notes.join("; ")):"No lines cross over this term."}</div>
-      <div class="legend">${legend}</div>
-      <svg class="c" viewBox="0 0 ${W} ${H}" role="img" aria-label="Percent return over time if the stock is at $${X} on the sale date">${g}</svg>
-      <div class="readout"></div></figure>`;
-    return {html,ctx:{X,act,series,sx,sy,t,stock,n,m}};
+function timeCharts(act){ // one chart: what the position is worth over time if the stock is at each exit price on the sale date
+  const t=totalDays(),half=Math.floor(t/2),n=S.contracts,spot=S.spot,r=act[0].r,cost=r.mid*100*n,sh=cost/spot,ex=exitsOn();
+  const val=(X,d)=>bs(X,r.strike,(t-d)/365,ivx(r.iv)/100,S.rate/100)*100*n;
+  const series=ex.map(o=>{const ys=[];for(let d=0;d<=t;d++)ys.push(val(o.x,d));return ys});
+  let HI=cost;series.forEach((ys,k)=>{ys.forEach(v=>{HI=Math.max(HI,v)});HI=Math.max(HI,sh*ex[k].x)});HI*=1.06;
+  const W=cw(),H=W<520?Math.round(W*1.1):420,m={l:W<520?58:72,r:W<520?62:78,t:36,b:44},iw=W-m.l-m.r,ih=H-m.t-m.b,lo=0,hi=HI;
+  const sx=d=>m.l+d/t*iw,sy=v=>m.t+(hi-v)/(hi-lo)*ih,money=v=>"$"+(Math.round(v)||0).toLocaleString("en-US");
+  let g="";
+  niceTicks(lo,hi,6).forEach(v=>{g+=`<line x1="${m.l}" x2="${W-m.r}" y1="${sy(v)}" y2="${sy(v)}" stroke="var(--grid)"/><text x="${m.l-8}" y="${sy(v)+4}" text-anchor="end">${money(v)}</text>`});
+  const stepM=Math.max(1,Math.ceil(t/30.44/(W<520?4:6)));
+  for(let k=0;k*stepM*30.44<=t;k++){const d=Math.round(k*stepM*30.44);g+=`<line y1="${m.t}" y2="${H-m.b}" x1="${sx(d)}" x2="${sx(d)}" stroke="var(--grid)"/><text x="${sx(d)}" y="${H-m.b+16}" text-anchor="middle">${fmon(addDays(S.dataDate,d))}</text>`}
+  g+=`<line x1="${sx(half)}" x2="${sx(half)}" y1="${m.t-4}" y2="${H-m.b}" stroke="var(--stock)" stroke-dasharray="5 4"/><text x="${sx(half)}" y="${m.t-14}" text-anchor="middle" class="lab">Midpoint ${fdate(addDays(S.dataDate,half))}</text>`;
+  // what you paid, and the same money put into shares instead (one dashed line per exit price)
+  g+=`<line x1="${m.l}" x2="${W-m.r}" y1="${sy(cost)}" y2="${sy(cost)}" stroke="var(--zero)" stroke-width="2"/><text x="${m.l+6}" y="${sy(cost)-6}" style="fill:var(--ink);font-weight:600;paint-order:stroke;stroke:var(--panel);stroke-width:3px">Paid ${fm(cost)}</text>`;
+  ex.forEach(o=>{g+=`<line x1="${m.l}" x2="${W-m.r}" y1="${sy(sh*o.x)}" y2="${sy(sh*o.x)}" stroke="${colK(o.i)}" stroke-width="1.4" stroke-dasharray="6 4" opacity=".75"/>`});
+  const ends=[],mids=[];
+  ex.forEach((o,k)=>{
+    const ys=series[k];let d="";ys.forEach((v,j)=>{d+=(j?"L":"M")+sx(j).toFixed(1)+","+sy(v).toFixed(1)});
+    g+=`<path d="${d}" fill="none" stroke="${colK(o.i)}" stroke-width="2.6" stroke-linejoin="round"/>`;
+    [half,t].forEach(j=>{g+=`<circle cx="${sx(j)}" cy="${sy(ys[j])}" r="4.5" fill="${colK(o.i)}" stroke="var(--panel)" stroke-width="1.5"/>`});
+    ends.push({y:sy(ys[t]),v:ys[t],i:o.i});mids.push({y:sy(ys[half]),v:ys[half],i:o.i});
   });
+  spreadLabels(mids,13).forEach(o=>{g+=`<text x="${sx(half)-8}" y="${o.y+4}" text-anchor="end" style="fill:${colK(o.i)};font-weight:600;paint-order:stroke;stroke:var(--panel);stroke-width:3px">${fm(o.v)}</text>`});
+  spreadLabels(ends,13).forEach(o=>{g+=`<text x="${W-m.r+8}" y="${o.y+4}" style="fill:${colK(o.i)};font-weight:600">${fm(o.v)}</text>`});
+  g+=`<text x="${m.l+iw/2}" y="${H-4}" text-anchor="middle">Date you sell</text>`;
+  g+=`<g class="hov" style="display:none"><line y1="${m.t}" y2="${H-m.b}" stroke="var(--ink)"/>${ex.map(o=>`<circle r="4.5" fill="${colK(o.i)}" stroke="var(--panel)" stroke-width="1.5"/>`).join("")}</g>`;
+  const legend=ex.map(o=>`<span style="color:${colK(o.i)}"><i></i><span style="color:var(--muted)">Exit ${o.i+1}: stock at $${fn(o.x,0)} (${fp((o.x/spot-1)*100)})</span></span>`).join("")+
+    `<span style="color:var(--stock)"><i style="border-top-style:dashed"></i><span style="color:var(--muted)">Same money in shares, at each exit price</span></span><span style="color:var(--zero)"><i></i><span style="color:var(--muted)">What you paid</span></span>`;
+  const html=`<figure class="chart" data-kind="time" data-ci="0">
+    <figcaption>${esc(S.ticker)} $${r.strike} call, ${esc(fmon(S.expiry))} expiry: what it's worth on the day you sell</figcaption>
+    <div class="capsub">${n} contract${n>1?"s":""}, cost ${fm(cost)}. Each line assumes the stock is at that exit price on the sale date.</div>
+    <div class="legend">${legend}</div>
+    <svg class="c" viewBox="0 0 ${W} ${H}" role="img" aria-label="Value of the $${r.strike} call over time at each exit price">${g}</svg>
+    <div class="readout"></div></figure>`;
+  return [{html,ctx:{ex,series,sx,sy,t,n,m,cost,sh,r}}];
 }
 function timeReadout(ctx,d,el,svg){
-  const {act,series,sx,sy,t,X,n}=ctx;d=Math.max(0,Math.min(t,Math.round(d)));
-  const rows=act.map(({r,i},k)=>{const v=bs(X,r.strike,(t-d)/365,ivx(r.iv)/100,S.rate/100)*100*n,pl=v-r.mid*100*n;
-    return `<tr><td><span class="sw" style="display:inline-block;background:${colK(i)};margin-right:6px;vertical-align:-1px"></span>$${r.strike} call</td><td>${fm(v)}</td><td class="${cls(pl)}">${fs(pl)}</td><td class="${cls(pl)}">${fp(series[k][d])}</td></tr>`}).join("");
-  el.innerHTML=`<table><caption>Sold on ${fdate(addDays(S.dataDate,d))} (day ${d} of ${t}), stock at $${X} (${fp(ctx.stock)})</caption><thead><tr><th>LEAP</th><th>Sale value</th><th>Profit/loss</th><th>Return</th></tr></thead><tbody>${rows}</tbody></table>`;
+  const {ex,series,sx,sy,t,cost,sh,r}=ctx;d=Math.max(0,Math.min(t,Math.round(d)));
+  const rows=ex.map((o,k)=>{const v=series[k][d],pl=v-cost;
+    return `<tr><td><span class="sw" style="display:inline-block;background:${colK(o.i)};margin-right:6px;vertical-align:-1px"></span>Exit ${o.i+1}: $${fn(o.x,0)} (${fp((o.x/S.spot-1)*100)})</td><td>${fm(v)}</td><td class="${cls(pl)}">${fs(pl)}</td><td class="${cls(pl)}">${fp((v/cost-1)*100)}</td><td>${fm(sh*o.x)}</td></tr>`}).join("");
+  el.innerHTML=`<table><caption>Sold on ${fdate(addDays(S.dataDate,d))} (day ${d} of ${t}) · $${r.strike} call, cost ${fm(cost)}</caption><thead><tr><th>Stock at sale</th><th>Call value</th><th>Profit/loss</th><th>Return</th><th>Same money in shares</th></tr></thead><tbody>${rows}</tbody></table>`;
   const hov=svg.querySelector(".hov");hov.style.display="";
   const line=hov.querySelector("line");line.setAttribute("x1",sx(d));line.setAttribute("x2",sx(d));
   hov.querySelectorAll("circle").forEach((c,k)=>{c.setAttribute("cx",sx(d));c.setAttribute("cy",sy(series[k][d]))});
@@ -992,7 +992,7 @@ function render(){
   const act=activeStrikes();
   if(!(S.spot>0)||!act.length){
     main.innerHTML=`<div class="empty">Pick a strike with the slider above, or press Refresh to load the option chain.</div>`;$("leapTiles").innerHTML="";charts=[];return}
-  if(S.view==="time"&&!S.exits.some(x=>x>0)){
+  if(S.view==="time"&&!exitsOn().length){
     main.innerHTML=`<div class="empty">Set an exit price to see return over time.</div>`;$("leapTiles").innerHTML=tiles(act);charts=[];return}
   const list=S.view==="payoff"?payoffCharts(act):timeCharts(act);
   const leapMissing=missFor("leap",S.months)?`<div class="banner bad"><b>\u274C No LEAP chain found near ${esc($("months").selectedOptions[0]?.dataset.base||S.months+" months")} for ${esc(S.ticker)}.</b> Mid prices below are model estimates, not market quotes. Try another length.</div>`:"";
@@ -1855,7 +1855,7 @@ document.querySelectorAll(".ccDeltaBtn").forEach(b=>b.onclick=()=>{
   ccRemember();ccSync();save();schedule()});
 [["cvPick","pick"],["cvHold","hold"],["cvExp","exp"]].forEach(([id,v])=>$(id).onclick=()=>{S.cc.view=v;ccDerived();save();render()});
 $("xReset").addEventListener("click",()=>{const ks=strikeList();let k=ks[0];ks.forEach(v=>{if(Math.abs(v-S.spot)<Math.abs(k-S.spot))k=v});
-  S.exitManual=false;if(k)setStrike(k);S.strikes[0].atm=true;$("atm0").checked=true;S.exits=defaultExits();syncInputs();save();schedule()});
+  S.exitManual=false;if(k)setStrike(k);S.strikes[0].atm=true;$("atm0").checked=true;S.exits=defaultExits();S.exOn=[true,true,true];syncInputs();save();schedule()});
 document.querySelector(".stack").addEventListener("input",onInput);
 document.querySelector(".stack").addEventListener("change",onInput);
 $("vPayoff").onclick=()=>{S.view="payoff";derived();save();render()};
@@ -2247,7 +2247,7 @@ function leapPriceRender(){ // LEAP: 12 months, 200-day EMA
   if(!tc||!tc.hist||tc.hist.c.length<60){el.innerHTML=histNote("LEAP");return}
   const r=activeStrikes()[0],bm=r?beMid():null,lines=r?[{p:r.r.strike,label:"Strike",col:PX_STRIKE,dash:"6 3"}]:[];
   if(bm)lines.push({p:+bm.toFixed(2),label:"Break-even at midpoint",col:PX_BE,dash:"2 3",right:1});
-  if(S.exits[0]>0)lines.push({p:S.exits[0],label:"Exit",col:"var(--accent)",dash:"8 4",right:1});
+  exitsOn().forEach(o=>lines.push({p:o.x,label:"Exit "+(o.i+1),col:colK(o.i),dash:"8 4",right:1}));
   const ch=priceChart({sym,kind:"px-leap",h:tc.hist,show:250,ma:{n:200,ema:true},lines});
   el.innerHTML=ch?ch.html:"";ch&&ch.wire();
 }
