@@ -894,6 +894,7 @@ function render(){
   if(S.tab==="cc"){renderCC();return}
   if(S.tab==="put"){renderPut();return}
   const main=$("main");
+  try{boughtSync()}catch(e){}
   const act=activeStrikes();
   if(!(S.spot>0)||!act.length){
     main.innerHTML=`<div class="empty">Pick a strike with the slider above, or press Refresh to load the option chain.</div>`;$("leapTiles").innerHTML="";charts=[];return}
@@ -901,7 +902,7 @@ function render(){
     main.innerHTML=`<div class="empty">Set an exit price to see return over time.</div>`;$("leapTiles").innerHTML=tiles(act);charts=[];return}
   const list=S.view==="payoff"?payoffCharts(act):timeCharts(act);
   const leapMissing=missFor("leap",S.months)?`<div class="banner bad"><b>\u274C No LEAP chain found near ${esc($("months").selectedOptions[0]?.dataset.base||S.months+" months")} for ${esc(S.ticker)}.</b> Mid prices below are model estimates, not market quotes. Try another length.</div>`:"";
-  main.innerHTML=staleBanner()+leapMissing+list.map(o=>o.html).join("");$("leapTiles").innerHTML=tiles(act);boughtSync();
+  main.innerHTML=staleBanner()+leapMissing+list.map(o=>o.html).join("");$("leapTiles").innerHTML=tiles(act);
   leapPriceRender();
   charts=list.map(o=>o.ctx);
   main.querySelectorAll("figure.chart").forEach((fig,k)=>{
@@ -2724,10 +2725,13 @@ async function lslApply(){
 }
 function boughtSync(){ // fill the bought box for the open ticker
   const b=S.bought[S.ticker]||{},on=!!b.on,act=document.activeElement;
-  $("bOn").checked=on;["bPx","bK","bExp"].forEach(id=>{$(id).disabled=!on});
+  $("bOn").checked=on;["bPx","bK","bExp"].forEach(id=>{$(id).disabled=!on});$("bRow").style.opacity=on?"":".45";
+  // ticked: your option drives the page, so the strike slider, length and expiry are greyed out; unticked: the reverse
+  ["ks0","kN","months","expiry"].forEach(id=>{const x=$(id);if(x)x.disabled=on});
+  const tr=$("ks0").closest(".trk");if(tr)tr.classList.toggle("off",on);$("leapSlK").querySelector(".xl").style.opacity=on?".45":"";
   if(act!==$("bPx"))$("bPx").value=b.px>0?b.px:"";if(act!==$("bK"))$("bK").value=b.k>0?b.k:"";if(act!==$("bExp"))$("bExp").value=b.exp||"";
   const m=boughtMatch(),f=boughtFor();
-  $("bNote").innerHTML=!on?"Tick it to enter the price you paid. It's saved for "+esc(S.ticker||"this symbol")+(basisDb?" in your account.":" in this browser."):
+  $("bNote").innerHTML=!on?"The strike slider sets the option. Tick this to enter the price you paid instead; the slider is then locked to your option. It's saved for "+esc(S.ticker||"this symbol")+(basisDb?" in your account.":" in this browser."):
     m?`Cost, break-even and profit/loss use your price, $${fn(m.px)} (${fm(m.px*100*S.contracts)} for ${S.contracts} contract${S.contracts>1?"s":""}). Values after today use today's volatility.`:
     f?`Your bought price is for the $${fn(f.k,f.k%1?2:0)} call, ${esc(fdate(f.exp))}. The strike or expiry on screen is different, so today's market price is used. <button type="button" id="bGo" style="min-height:30px;padding:2px 10px">Show my option</button>`:
     "Enter the price, strike and expiry to use it.";
