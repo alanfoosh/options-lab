@@ -239,7 +239,7 @@ footer{margin-top:22px;color:var(--muted);font-size:12px;max-width:90ch}
 </section>
 
 
-<div class="stack" id="setTab" hidden><div id="setSlot"></div><p class="hint" id="setNote">Sign in with the Account box at the top of the page. Once you are signed in, it moves here.</p><p class="hint" id="appVer" style="margin:12px 2px 0">Options Scenario Lab, version 62 (built 2026-12-19)</p></div>
+<div class="stack" id="setTab" hidden><div id="setSlot"></div><p class="hint" id="setNote">Sign in with the Account box at the top of the page. Once you are signed in, it moves here.</p><p class="hint" id="appVer" style="margin:12px 2px 0">Options Scenario Lab, version 63 (built 2026-12-19)</p></div>
 <div class="stack" id="leapTab">
 <section class="panel" aria-label="Shortlist LEAP candidates"><div class="btnrow" style="align-items:center"><button type="button" class="primary" id="lslOpen">Shortlist LEAP candidates</button><span class="hint" style="margin:0;flex:1;min-width:200px">Finds stocks above their 200-day average that have pulled back, then picks a LEAP call within your budget.</span></div></section>
 <section class="panel pick" aria-label="LEAP and strikes">
@@ -719,7 +719,9 @@ function derived(){
   const ex=$("extraDay");ex.max=Math.max(2,t-1);if(+ex.value!==S.extraDay||ex.value==="")ex.value=Math.min(S.extraDay,t-1);
   $("extraVal").textContent="day "+Math.min(S.extraDay,t-1)+" ("+fdate(addDays(S.dataDate,Math.min(S.extraDay,t-1)))+")";
   const v={seed:"Listed in the Oct 20 end-of-day chain. Press Refresh to reload it.",chain:"Listed in the latest chain.",none:"Not checked against the chain yet. Press Refresh to look for the nearest listed expiry."}[S.expVerified]||"";
-  $("expNote").textContent="Expiry in use: "+fdate(S.expiry)+" ("+fn(t/30.44,1)+" months, "+t+" days). "+v+(S.months===12&&S.expVerified!=="none"&&t<350?" The 1-year date is not always listed; this is the closest listed expiry.":"");
+  const bm0=typeof boughtFor==="function"&&boughtFor();
+  if(bm0){$("expNote").textContent="Set by your bought option: "+fdate(S.expiry)+" ("+fn(t/30.44,1)+" months, "+t+" days to expiry). "+(S.expVerified==="chain"?"Alpha Vantage lists this expiry, so volatility, delta, spread and open interest come from its chain.":"Alpha Vantage has no chain for this date, so the model uses the last volatility loaded. Check the date: listed expiries are usually the third Friday of the month.")}
+  else $("expNote").textContent="Expiry in use: "+fdate(S.expiry)+" ("+fn(t/30.44,1)+" months, "+t+" days). "+v+(S.months===12&&S.expVerified!=="none"&&t<350?" The 1-year date is not always listed; this is the closest listed expiry.":"");
   S.strikes.forEach((r,i)=>{
     let m="";
     const dl=leapDelta(r);
@@ -1020,7 +1022,7 @@ function render(){
   if(S.view==="time"&&!exitsOn().length){
     main.innerHTML=`<div class="empty">Turn on at least one exit (the Show tick boxes above) to see return over time.</div>`;$("leapTiles").innerHTML=tiles(act);charts=[];return}
   const list=S.view==="payoff"?payoffCharts(act):timeCharts(act);
-  const leapMissing=missFor("leap",S.months)?`<div class="banner bad"><b>\u274C No LEAP chain found near ${esc($("months").selectedOptions[0]?.dataset.base||S.months+" months")} for ${esc(S.ticker)}.</b> Mid prices below are model estimates, not market quotes. Try another length.</div>`:"";
+  const leapMissing=boughtFor()?(S.expVerified!=="chain"?`<div class="banner bad"><b>\u274C No Alpha Vantage chain for your expiry, ${esc(fdate(S.expiry))}, on ${esc(fdate(S.dataDate))}.</b> Cost uses your price; values over time use the last volatility loaded (${fn(ivx(act[0].r.iv),1)}%). Check the expiry date in the bought box.</div>`:""):missFor("leap",S.months)?`<div class="banner bad"><b>\u274C No LEAP chain found near ${esc($("months").selectedOptions[0]?.dataset.base||S.months+" months")} for ${esc(S.ticker)}.</b> Mid prices below are model estimates, not market quotes. Try another length.</div>`:"";
   main.innerHTML=staleBanner()+leapMissing+list.map(o=>o.html).join("");$("leapTiles").innerHTML=tiles(act);
   leapPriceRender();
   charts=list.map(o=>o.ctx);
