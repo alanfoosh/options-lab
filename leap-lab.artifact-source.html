@@ -140,6 +140,8 @@ footer{margin-top:22px;color:var(--muted);font-size:12px;max-width:90ch}
 .ptbl tbody tr.open td{background:color-mix(in srgb,var(--accent) 10%,var(--panel))}
 .ptbl small{display:block;font-size:11px;color:var(--muted)}
 .wl{display:flex;flex-wrap:wrap;gap:6px}
+.hubrow{display:block;width:100%;text-align:left;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px 10px;margin:0 0 6px;font:inherit;font-size:13px;color:var(--ink);min-height:40px;cursor:pointer}
+.hubrow b:first-child{font-family:var(--font-num)}
 .wl span{display:inline-flex;align-items:center;gap:2px;border:1px solid var(--line);border-radius:999px;padding:2px 4px 2px 12px;font-family:var(--font-num);font-weight:600;background:var(--bg)}
 .wl.fav span{padding:0;gap:0}
 .wl.fav .favpick{min-height:34px;min-width:0;padding:0 4px 0 12px;font:inherit;font-weight:600;color:var(--ink);border-radius:999px 0 0 999px}
@@ -210,6 +212,7 @@ footer{margin-top:22px;color:var(--muted);font-size:12px;max-width:90ch}
     <div class="wl fav" id="favList" role="group" aria-label="Saved tickers"></div>
     <div class="btnrow" style="margin-top:8px;flex-wrap:nowrap"><input type="text" id="favAddIn" placeholder="Add symbols, e.g. AAPL, MSFT" autocapitalize="characters" autocomplete="off" spellcheck="false" style="flex:1;min-width:0" aria-label="Symbols to add to this list"><button type="button" id="favAddBtn">Add</button></div>
   </div>
+  <div id="hubHold" hidden style="margin-top:12px"></div>
   <div class="status" id="status" style="margin-top:10px" role="status" aria-live="polite"></div>
   <p class="hint" id="apiInfo" style="margin:6px 0 0" hidden></p>
   <p class="hint" id="stockHint"><b>Starting stock price</b> is the price every scenario starts from (the stock's price on the data date, not what you paid). It refills on each Refresh; type over it for a what-if, and chain quotes then become model estimates. What you paid for shares is the Cost basis on the Covered calls tab. Price and data date fill in from the latest close. Switching tickers reuses a saved copy until a newer close can exist (re-checking every 30 minutes while Alpha Vantage catches up). Refresh always fetches fresh. You can type over the numbers.</p>
@@ -327,6 +330,7 @@ footer{margin-top:22px;color:var(--muted);font-size:12px;max-width:90ch}
   <div class="wl fav" id="putList" role="group" aria-label="Put watch list"></div>
   <div class="btnrow" style="margin-top:8px;flex-wrap:nowrap"><input type="text" id="putAdd" placeholder="Add symbols, e.g. AAPL, MSFT" autocapitalize="characters" autocomplete="off" spellcheck="false" style="flex:1;min-width:0" aria-label="Symbols to add to this list"><button type="button" id="putAddBtn">Add</button></div>
   <p class="hint" id="putSaveNote">Your list is saved, so it's here next time. Tap a symbol to see its strikes.</p>
+  <div id="hubPut" hidden style="margin-top:12px"></div>
 </section>
 <section class="panel" aria-label="Put scanner setup">
   <fieldset>
@@ -613,7 +617,7 @@ function derived(){
   const cc=S.tab==="cc",pt=S.tab==="put",lp=!cc&&!pt;
   $("leapTab").hidden=!lp;$("ccTab").hidden=!cc;$("putTab").hidden=!pt;
   $("tabLeap").setAttribute("aria-selected",lp);$("tabCC").setAttribute("aria-selected",cc);$("tabPut").setAttribute("aria-selected",pt);
-  $("stockGrid").hidden=pt;$("favRow").hidden=pt;favRender();$("stockHint").hidden=true;$("srPanel").hidden=!cc;$("lslOpen").hidden=!lp;$("apiInfo").hidden=true;
+  $("stockGrid").hidden=pt;$("favRow").hidden=pt;favRender();hubRender();$("stockHint").hidden=true;$("srPanel").hidden=!cc;$("lslOpen").hidden=!lp;$("apiInfo").hidden=true;
   {const pl=$("pxLine");if(pl)pl.textContent=S.spot>0&&S.dataDate?"$"+fn(S.spot)+" · "+fdate(S.dataDate).replace(/, \d{4}$/,""):"Press Refresh"}
   $("payInputs").hidden=true;$("highInputs").hidden=true;
   putDerived();
@@ -1882,7 +1886,7 @@ function putSaveList(){
       const d0=(bs0.exists&&bs0.data())||{},rs=d0.shares||{},rk=d0.strikes||{};
       Object.keys(rs).forEach(t=>{if(+rs[t]>0)S.shares[t]=+rs[t]});const rb=d0.bought||{};Object.keys(rb).forEach(t=>{if(rb[t]&&typeof rb[t]==='object')S.bought[t]=rb[t]});if(Object.keys(S.bought).some(t=>!rb[t]))push=true;Object.keys(rk).forEach(t=>{if(+rk[t]>0)S.ccK[t]=+rk[t]});
       Object.keys(S.shares).forEach(t=>{if(!(+rs[t]>0))push=true});Object.keys(S.ccK).forEach(t=>{if(!(+rk[t]>0))push=true});
-      save();if(push)basisSave();ccSync();if(S.tab==="cc")render()}catch(e){}
+      holdApply();save();if(push)basisSave();ccSync();if(S.tab==="cc")render()}catch(e){}   // holdings (Holdings Hub) win over the saved copy
     putDb=db.collection("data/users/"+id).doc("putWatch");
     const snap=await putDb.get();
     if(snap.exists){const d=snap.data()||{};if(Array.isArray(d.tickers)&&d.tickers.length){S.put.tickers=d.tickers.map(t=>String(t).toUpperCase()).slice(0,60)}
@@ -2808,6 +2812,61 @@ $("favList").addEventListener("click",e=>{
 });
 $("exportCsv").onclick=exportCsv;
 claude.use("downloads").then(d=>{if(d)$("exportCsv").hidden=false}).catch(()=>{});
+
+/* ---------- your holdings (Holdings Hub /lab, owner only) ---------- */
+// Holdings Hub gives the owner's shares, average cost and open options as claude.use("holdings"); elsewhere it is null.
+// Cost basis and shares come from it, LEAPs held become "bought" records, and each tab lists what is held.
+var HOLD=null;   // var: derived() can run before this line
+function holdApply(){
+  if(!HOLD)return;
+  HOLD.stocks.forEach(s=>{if(s.cost>0)S.basis[s.symbol]=s.cost;const n=Math.floor(s.shares/100)*100;if(n>=100)S.shares[s.symbol]=n});
+  HOLD.options.filter(o=>o.type==="call"&&o.qty>0).forEach(o=>{const b=S.bought[o.symbol];if(!b||!b.on||b.hub)S.bought[o.symbol]={on:true,px:o.avg,k:o.strike,exp:o.expiry,hub:true}});   // the latest expiry wins if there are several
+  save();
+}
+function hubRender(){
+  const a=$("hubHold"),pb=$("hubPut");if(!a||!pb)return;
+  if(!HOLD){a.hidden=pb.hidden=true;return}
+  const k=v=>"$"+fn(v,v%1?2:0),ct=n=>n+" contract"+(n>1?"s":""),oTxt=o=>k(o.strike)+" "+o.type+", "+fdate(o.expiry);
+  const row=(sym,tab,txt)=>`<button type="button" class="hubrow" data-hubsym="${esc(sym)}" data-hubtab="${tab}"><b>${esc(sym)}</b> · ${txt}</button>`;
+  const head=t=>`<div class="hint" style="margin:0 0 6px;font-weight:600">${t}</div>`;
+  const opt=HOLD.options,shortCalls=opt.filter(o=>o.type==="call"&&o.qty<0),longCalls=opt.filter(o=>o.type==="call"&&o.qty>0),shortPuts=opt.filter(o=>o.type==="put"&&o.qty<0);
+  let h="";
+  if(S.tab==="cc"){
+    const st=HOLD.stocks.filter(s=>s.shares>=100);
+    h=st.length?head("Your shares (from Holdings Hub). Tap one to open it.")+st.map(s=>{
+      const sc=shortCalls.filter(o=>o.symbol===s.symbol),cov=sc.reduce((n,o)=>n-o.qty*100,0),free=Math.max(0,s.shares-cov);
+      return row(s.symbol,"cc",`${s.shares} shares at ${k(s.cost)}`+(s.close?`, last ${k(s.close)}`:"")+` · ${cov?cov+" covered by "+sc.map(o=>ct(-o.qty)+" "+oTxt(o)).join("; "):"none covered"} · `+(free>=100?`<b>${Math.floor(free/100)*100} free</b> to sell calls on`:"fully covered"))}).join(""):"";
+  }else if(S.tab!=="put"){
+    h=longCalls.length?head("Calls you hold (from Holdings Hub), entered as bought. Tap one to open it.")+longCalls.map(o=>row(o.symbol,"leap",`${oTxt(o)} · ${ct(o.qty)} · paid ${k(o.avg)}`)).join(""):"";
+  }
+  a.innerHTML=h;a.hidden=!h;
+  const tot=shortPuts.reduce((n,o)=>n-o.qty*o.strike*100,0);
+  pb.innerHTML=shortPuts.length?head("Puts you've sold (from Holdings Hub). Tap one to open it.")+shortPuts.map(o=>row(o.symbol,"put",`${oTxt(o)} · ${ct(-o.qty)} · ${fm(-o.qty*o.strike*100)} if assigned`)).join("")+`<p class="hint" style="margin:2px 0 0">If all are assigned: <b>${fm(tot)}</b>.</p>`:"";
+  pb.hidden=!shortPuts.length;
+}
+function hubOpen(sym,tab){ // open a symbol on a tab (from the lists above, or /lab?t=SYM&tab=cc from Holdings Hub)
+  if(tab==="put"){
+    if(S.tab!=="put")$("tabPut").click();
+    if(!S.put.tickers.includes(sym)){S.put.tickers=S.put.tickers.concat(sym).slice(0,60);putSaveList();putScan([sym])}
+    S.put.open=sym;putDerived();save();renderPut();return;
+  }
+  if(S.tab!==tab)$(tab==="cc"?"tabCC":"tabLeap").click();
+  if(sym!==S.ticker||sym!==dataTicker()){$("ticker").value=sym;$("ticker").dispatchEvent(new Event("change",{bubbles:true}))}
+  else if(tab==="leap")boughtShow();
+  favRender();window.scrollTo({top:0,behavior:"smooth"});
+}
+document.addEventListener("click",e=>{const b=e.target.closest("[data-hubsym]");if(b)hubOpen(b.dataset.hubsym,b.dataset.hubtab)});
+function hubUrl(){
+  try{const q=new URLSearchParams(location.search),t=(q.get("t")||"").toUpperCase(),tab=q.get("tab");
+    if(!/^[A-Z][A-Z0-9.\-]{0,9}$/.test(t))return;
+    q.delete("t");q.delete("tab");history.replaceState(null,"",location.pathname+(q.toString()?"?"+q:""));
+    hubOpen(t,tab==="cc"||tab==="put"?tab:"leap");
+  }catch(e){}
+}
+Promise.race([claude.use("holdings").catch(()=>null),new Promise(r=>setTimeout(()=>r(null),5000))]).then(h=>{
+  if(h&&Array.isArray(h.stocks)&&Array.isArray(h.options)){HOLD=h;holdApply();ccSync();derived();render()}
+  hubUrl();
+});
 setStatus(S.expVerified==="seed"?"Preloaded: at-the-money call from the "+fdate(S.dataDate)+" end-of-day chain. Press Refresh for the latest.":"Showing your saved entries. Press Refresh for the latest end-of-day data.");
 render();
 })();
